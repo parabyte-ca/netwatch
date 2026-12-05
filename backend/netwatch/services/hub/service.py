@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import ipaddress
 import json
 import logging
 import time
@@ -31,8 +32,47 @@ POLL_S = 60
 MAX_LOGIN_FAILURES = 3
 WEAK_RX_DBM = -27.0  # GPON receivers typically give up around -28 dBm
 WEAK_COOLDOWN_MS = 6 * 3600_000
+CHANGES_KEY = "hub_changes"  # newest first: what each change request did (see HubService.changes)
+CHANGE_LAST_KEY = "hub_change_last"  # {setting: ms of the last change request}
+MAX_CHANGES = 20
+CHANGE_COOLDOWN_MS = 60_000  # one change per setting per minute
+UPNP_BASE = "Device/UPnP/Device"
+DMZ_BASE = "Device/Services/BellNetworkCfg/AdvancedDMZ"
+
+
+class HubActionError(Exception):
+    """A change that cannot or must not happen; ``status`` is the HTTP status to answer with."""
+
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+def _candidates(base: str, leaf: str) -> list[str]:
+    """The write paths to try for a setting: the object itself, then its first list entry."""
+    return [f"{base}/{leaf}", f"{base}[1]/{leaf}"]
+
 
 ClientFactory = Callable[[str, str], HubClient]
+
+
+def clean_dmz_host(raw: str, hub_ip: str) -> str:
+    """A DMZ host must be a private LAN IPv4 address that is not the Hub itself."""
+    try:
+        ip = ipaddress.IPv4Address(raw.strip())
+    except ValueError:
+        raise HubActionError(422, "the DMZ host must be an IPv4 address") from None
+    if (
+        not ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_unspecified
+        or str(ip).endswith(".255")
+        or str(ip) == hub_ip
+    ):
+        raise HubActionError(422, "the DMZ host must be a device on your LAN (not the Hub)")
+    return str(ip)
 
 
 def _up(status: str | None) -> bool | None:
@@ -105,6 +145,7 @@ class HubService:
         self._task: asyncio.Task | None = None
         self._down_event: int | None = None  # open "fibre/WAN down" event
         self._last_weak_ms = 0
+        self.actions_on: Callable[[], bool] = lambda: False  # set by main (Hub actions switch)
 
     # ── configuration ────────────────────────────────────────────────────────
 
@@ -301,6 +342,132 @@ class HubService:
                 f"Weak fibre signal: {rx} dBm",
                 details={"type": "weak_signal", "rx_dbm": rx, "threshold_dbm": WEAK_RX_DBM},
             )
+
+    # ── changes (opt-in: the hub_actions setting) ────────────────────────────
+
+    def changes(self) -> list[dict]:
+        r = self.store.kv_get(CHANGES_KEY, []) or []
+        return [x for x in r if isinstance(x, dict)]
+
+    def _record(self, entry: dict) -> None:
+        self.store.kv_set(CHANGES_KEY, ([entry, *self.changes()])[:MAX_CHANGES])
+
+    def _check_cooldown(self, setting: str, now: int) -> None:
+        last = (self.store.kv_get(CHANGE_LAST_KEY, {}) or {}).get(setting)
+        if isinstance(last, int) and now - last < CHANGE_COOLDOWN_MS:
+            wait = (CHANGE_COOLDOWN_MS - (now - last) + 999) // 1000
+            raise HubActionError(429, f"That setting was changed a moment ago; wait {wait} s")
+
+    def _remember(self, setting: str, now: int) -> None:
+        last = dict(self.store.kv_get(CHANGE_LAST_KEY, {}) or {})
+        last[setting] = now
+        self.store.kv_set(CHANGE_LAST_KEY, last)
+
+    async def _writer(self) -> HubClient:
+        if not self.actions_on():
+            raise HubActionError(403, "Home Hub actions are turned off in Admin")
+        cfg = await asyncio.to_thread(self.config)
+        configured = await asyncio.to_thread(lambda: self.configured)
+        if not (cfg["enabled"] and configured):
+            raise HubActionError(409, "the Home Hub integration is not set up")
+        client = await self._ensure_client()
+        if client is None:
+            raise HubActionError(409, "the Home Hub is not reachable right now")
+        return client
+
+    async def _change(
+        self,
+        client: HubClient,
+        setting: str,
+        label: str,
+        writes: list[tuple[str, str, object]],
+        read: Callable[[dict], object],
+        expected: object,
+        before: object,
+        now: int,
+    ) -> dict:
+        """Write, read the value back, and keep a record. ``writes`` are (base, leaf, value)."""
+        replies: list[str] = []
+        sent = False
+        try:
+            for base, leaf, value in writes:
+                for path in _candidates(base, leaf):
+                    out = await client.set_value(path, value)
+                    sent = True
+                    replies.append(out["reply"])
+                    if out["ok"]:
+                        break
+                else:
+                    break  # the Hub refused every form of this write: do not go on to the next
+        except HubError as exc:
+            replies.append(str(exc))
+        try:
+            after = read(await client.exposure())
+        except HubError:
+            after = None
+        if after == expected:
+            outcome = "applied"
+        elif sent and replies and replies[-1] in ("XMO_REQUEST_NO_ERR", "Ok", "XMO_NO_ERR"):
+            outcome = "not_applied"  # the Hub said yes but the value did not change
+        else:
+            outcome = "refused"
+        entry = {
+            "ts_ms": now,
+            "setting": setting,
+            "label": label,
+            "outcome": outcome,
+            "before": before,
+            "after": after,
+            "reply": ", ".join(dict.fromkeys(replies))[:200] or None,
+        }
+        self._record(entry)
+        return entry
+
+    async def set_upnp(self, enabled: bool, now_ms: int | None = None) -> dict:
+        now = now_ms or int(time.time() * 1000)
+        client = await self._writer()
+        before = (await client.exposure()).get("upnp_enabled")
+        if before is None:
+            raise HubActionError(409, "this Hub does not report its UPnP setting")
+        if before == enabled:
+            return {"ts_ms": now, "setting": "upnp", "outcome": "unchanged", "before": before,
+                    "after": before, "label": "UPnP", "reply": None}  # fmt: skip
+        self._check_cooldown("upnp", now)
+        self._remember("upnp", now)
+        return await self._change(
+            client,
+            "upnp",
+            "UPnP",
+            [(UPNP_BASE, "Enable", enabled)],
+            lambda e: e.get("upnp_enabled"),
+            enabled,
+            before,
+            now,
+        )
+
+    async def set_dmz(self, enabled: bool, host: str | None, now_ms: int | None = None) -> dict:
+        now = now_ms or int(time.time() * 1000)
+        client = await self._writer()
+        cfg = await asyncio.to_thread(self.config)
+        if enabled:
+            host = clean_dmz_host(host or "", cfg["host"])
+        exp = await client.exposure()
+        if not exp.get("dmz_known"):
+            raise HubActionError(409, "this Hub does not report its DMZ setting")
+        before = exp.get("dmz_host")
+        want = host if enabled else None
+        if before == want:
+            return {"ts_ms": now, "setting": "dmz", "outcome": "unchanged", "before": before,
+                    "after": before, "label": "DMZ", "reply": None}  # fmt: skip
+        self._check_cooldown("dmz", now)
+        self._remember("dmz", now)
+        writes: list[tuple[str, str, object]] = []
+        if enabled:
+            writes.append((DMZ_BASE, "AdvancedDMZhost", host))
+        writes.append((DMZ_BASE, "Enable", enabled))
+        return await self._change(
+            client, "dmz", "DMZ", writes, lambda e: e.get("dmz_host"), want, before, now
+        )
 
     # ── test, explore, status ────────────────────────────────────────────────
 

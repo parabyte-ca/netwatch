@@ -4,6 +4,16 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.35.0] - 2026-12-05
+### Added
+- **Change the Home Hub's UPnP and DMZ from NetWatch.** Off by default (Admin settings: "Home Hub
+  actions"). Admin → Home Hub → Change settings switches UPnP and the DMZ host after a
+  confirmation, saves the old value, reads the result back from the Hub, lists every change with
+  the Hub's own reply, and logs it in the security log. A strict allowlist limits writes to those
+  two settings, a write is never resent, and a DMZ host must be a LAN device (not the Hub).
+  `PUT /api/admin/hub/upnp`, `PUT /api/admin/hub/dmz`, `GET /api/admin/hub/changes`. Port forwards
+  follow in 0.36.0.
+
 ## [0.34.0] - 2026-11-28
 ### Added
 - **Daily Deco restart.** Admin → Deco mesh → Daily restart restarts the whole Wi-Fi network at a

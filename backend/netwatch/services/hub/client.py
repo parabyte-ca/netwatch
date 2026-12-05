@@ -1,11 +1,12 @@
-"""Read-only client for the Bell Home Hub 4000 (Sagemcom F@st 5689) web API.
+"""Client for the Bell Home Hub 4000 (Sagemcom F@st 5689) web API: reads, and a few guarded writes.
 
 Protocol reimplemented from the MIT-licensed python-sagemcom-api (Mick Vleeshouwer,
 https://github.com/iMicknl/python-sagemcom-api) and checked against sagemcom_fast_exporter
 and lua-sagemcom-openwrt (both MIT). JSON-RPC over ``POST /cgi/json-req`` (form field
 ``req``); every request is signed with ``H(H(user:nonce:H(password)):id:cnonce:JSON:path)``
 where H is MD5 or SHA-512 depending on the firmware (detected from the web UI's settings).
-NetWatch only ever reads (``getValue``); it never changes anything on the Hub.
+NetWatch reads with ``getValue``. The only write is ``set_value`` (``setValue``), limited to the
+UPnP and DMZ switches by a strict allowlist and a denylist, and sent once, never resent.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import logging
 import math
 import re
 import secrets
+import time
 import urllib.parse
 from typing import Any
 
@@ -28,10 +30,26 @@ log = logging.getLogger(__name__)
 ENDPOINT = "/cgi/json-req"
 OK = ("XMO_REQUEST_NO_ERR", "Ok", "XMO_NO_ERR")
 SECRET_KEY = re.compile(r"pass|key|secret|pin|psk|token|credential|wpa|wep", re.I)
+# The only paths NetWatch may write: the UPnP and DMZ switches (and the DMZ address).
+WRITE_ALLOWED = re.compile(
+    r"^Device/(UPnP/Device|Services/BellNetworkCfg/AdvancedDMZ)(\[[0-9]{1,2}\])?/(Enable|AdvancedDMZhost)$"
+)
+WRITE_DENIED = re.compile(
+    r"pass|key|secret|psk|token|credential|wpa|wep|factory|reset|firmware|upgrade|"
+    r"managementserver|user|login|reboot|%",
+    re.I,
+)
 
 
 class HubError(Exception):
     """Any failure talking to the Hub; the message is safe to show."""
+
+
+def check_write_path(xpath: str) -> str:
+    """The path if NetWatch may write it, else HubError. Allowlist first, denylist as a backstop."""
+    if not WRITE_ALLOWED.match(xpath) or WRITE_DENIED.search(urllib.parse.unquote(xpath)):
+        raise HubError("NetWatch may only change the UPnP and DMZ settings of the Hub")
+    return xpath
 
 
 class HubLoginError(HubError):
@@ -256,6 +274,44 @@ class HubClient:
             except (KeyError, IndexError, TypeError):
                 out.append(None)
         return out
+
+    async def set_value(self, xpath: str, value: Any) -> dict:
+        """Write one value (``setValue``). Allowlisted paths only; one attempt, never resent.
+
+        Returns what the Hub answered: ``{"ok", "reply", "elapsed_s"}``. A timeout or a dropped
+        connection raises HubError and is NOT retried, since the write may have happened; the
+        caller reads the value back to find out. Only an expired session (the request was not
+        run) signs in again and sends once more.
+        """
+        check_write_path(xpath)
+        action = {
+            "id": 0,
+            "method": "setValue",
+            "xpath": urllib.parse.quote(xpath, safe="/=[]'@\""),
+            "parameters": {"value": value},
+            "options": {},
+        }
+        started = time.monotonic()
+        async with self._lock:
+            for attempt in (1, 2):
+                try:
+                    if not self._logged_in:
+                        await self._login()
+                    reply = await self._request([action])
+                    break
+                except _Reauth:
+                    self._logged_in = False
+                    if attempt == 2:
+                        raise HubError("the Hub keeps ending the session") from None
+        try:
+            desc = (reply["actions"][0].get("error") or {}).get("description", "XMO_NO_ERR")
+        except (KeyError, IndexError, TypeError, AttributeError):
+            desc = "XMO_REQUEST_ACTION_ERR"
+        return {
+            "ok": desc in OK,
+            "reply": str(desc)[:80],
+            "elapsed_s": round(time.monotonic() - started, 1),
+        }
 
     # ── what NetWatch reads ──────────────────────────────────────────────────
 

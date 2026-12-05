@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EventRow } from '../components/EventRow';
 import { ConfirmDialog, type Confirm } from '../components/ConfirmDialog';
 import { DecoDailyRestart } from '../components/DecoDailyRestart';
+import { HubSettings } from '../components/HubSettings';
 import { restartConfirm, restartNote } from '../components/DecoRestart';
 import { api, type AdGuardStatus, type AssistantStatus, type DecoStatus, type DecoTestResult, type HubStatus, type SettingField, type SettingsResponse } from '../lib/api';
 import { fmtAgo, fmtBytes, fmtDurationMs, fmtTime } from '../lib/format';
@@ -613,6 +614,7 @@ function HubCard() {
           {st.error && <span className="text-rose-300"> Last poll failed: {st.error}</span>}
           {st.paused && <span className="block text-amber-300">Polling stopped ({st.paused}). Fix the password and press Save.</span>}
         </p>
+        {st.password_set && <HubSettings />}
         {st.password_set && (
           <details className="rounded-md bg-slate-950 p-2 ring-1 ring-slate-800">
             <summary className="cursor-pointer text-xs text-slate-400">Advanced: explore the Hub's data (passwords and keys hidden)</summary>

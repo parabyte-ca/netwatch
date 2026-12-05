@@ -50,6 +50,11 @@ class FakeHub:
             },
         ]
         self.dmz = {"Enable": False, "AdvancedDMZhost": ""}
+        self.upnp = True
+        self.writes: list[tuple[str, object]] = []
+        self.write_error: str | None = None  # the Hub refuses every write with this description
+        self.write_noop = False  # says yes but changes nothing
+        self.index_form = False  # accepts only the "Device[1]" form of a path
 
     def h(self, s: str) -> str:
         f = hashlib.sha512 if self.method == "sha512" else hashlib.md5
@@ -88,10 +93,25 @@ class FakeHub:
             ],
             "Device/WiFi/AccessPoints": [{"SSID": "home", "Security": {"KeyPassphrase": "s3cret"}}],
             "Device/NAT/PortMappings": self.mappings,
-            "Device/UPnP/Device": {"Device": {"Enable": True, "UPnPIGD": True}},
+            "Device/UPnP/Device": {"Device": {"Enable": self.upnp, "UPnPIGD": True}},
             "Device/Services/BellNetworkCfg/AdvancedDMZ": {"AdvancedDMZ": self.dmz},
         }
         return values.get(xpath)
+
+    def write(self, xpath: str, value) -> dict:
+        self.writes.append((xpath, value))
+        if self.write_error:
+            return {"error": {"description": self.write_error}}
+        if ("[1]" in xpath) != self.index_form:
+            return {"error": {"description": "XMO_UNKNOWN_PATH_ERR"}}
+        if not self.write_noop:
+            if xpath.endswith("/Enable") and "UPnP" in xpath:
+                self.upnp = value
+            elif xpath.endswith("/Enable"):
+                self.dmz["Enable"] = value
+            elif xpath.endswith("AdvancedDMZhost"):
+                self.dmz["AdvancedDMZhost"] = value
+        return {"callbacks": [{"parameters": {}}]}
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         if req.url.path == "/gui/js/gui-core.js":
@@ -125,6 +145,9 @@ class FakeHub:
         for a in body["actions"]:
             if a["method"] == "logOut":
                 out.append({"callbacks": [{"parameters": {}}]})
+                continue
+            if a["method"] == "setValue":
+                out.append(self.write(unquote(a["xpath"]), a["parameters"]["value"]))
                 continue
             v = self.tree(unquote(a["xpath"]))
             out.append(
@@ -338,3 +361,173 @@ def test_diagnosis_and_report_use_hub_evidence(client):
     assert rep["line"]["hub_restarts"] == 1 and rep["line"]["rx_dbm_min"] == -20.5
     assert "Home Hub restarts: 1" in rep["markdown"]
     assert HubError
+
+
+# ── changes (UPnP and DMZ) ────────────────────────────────────────────────────
+
+UPNP = "Device/UPnP/Device/Enable"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "Device/WiFi/AccessPoints/Security/KeyPassphrase",
+        "Device/DeviceInfo/Reboot",
+        "Device/UPnP/Device/Enable%2e",
+        "Device/NAT/PortMappings/Enable",
+        "Device/Services/BellNetworkCfg/AdvancedDMZ/Password",
+        "Device/UPnP/Device/../DeviceInfo/Enable",
+        "Device/UPnP/Device/UPnPIGD",
+        "Device/ManagementServer/Enable",
+        "UPnP/Device/Enable",
+    ],
+)
+async def test_client_refuses_to_write_anything_but_upnp_and_dmz(path):
+    fake = FakeHub()
+    c = client_for(fake)
+    with pytest.raises(HubError, match="UPnP and DMZ"):
+        await c.set_value(path, True)
+    assert fake.writes == []
+    await c.aclose()
+
+
+async def test_client_set_value_sends_once_and_reports_the_reply():
+    fake = FakeHub()
+    c = client_for(fake)
+    out = await c.set_value(UPNP, False)
+    assert out["ok"] and out["reply"] == "XMO_NO_ERR" and fake.writes == [(UPNP, False)]
+    fake.write_error = "XMO_NOT_WRITABLE_ERR"
+    out = await c.set_value(UPNP, True)
+    assert not out["ok"] and out["reply"] == "XMO_NOT_WRITABLE_ERR" and len(fake.writes) == 2
+    await c.aclose()
+
+
+async def test_client_set_value_signs_in_again_only_when_the_session_expired():
+    fake = FakeHub()
+    c = client_for(fake)
+    await c.snapshot()
+    fake.expire_next = True
+    out = await c.set_value(UPNP, False)
+    assert out["ok"] and fake.logins == 2 and fake.writes == [(UPNP, False)]
+    await c.aclose()
+
+
+async def test_client_never_resends_a_write_that_timed_out():
+    fake = FakeHub()
+    sent = []
+
+    def handler(req: httpx.Request):
+        if req.url.path.endswith("json-req"):
+            body = json.loads(parse_qs(req.content.decode())["req"][0])["request"]
+            if body["actions"][0]["method"] == "setValue":
+                sent.append(1)
+                raise httpx.ReadTimeout("slow", request=req)
+        return fake(req)
+
+    c = HubClient("192.168.2.1", PASSWORD, transport=httpx.MockTransport(handler))
+    with pytest.raises(HubError, match="did not answer"):
+        await c.set_value(UPNP, False)
+    assert sent == [1]
+    await c.aclose()
+
+
+@pytest.fixture
+def acting(svc):
+    svc.actions_on = lambda: True
+    return svc
+
+
+async def test_upnp_change_is_read_back_recorded_and_rate_limited(acting):
+    from netwatch.services.hub.service import HubActionError
+
+    f, now = acting.fake, 3_000_000_000_000
+    out = await acting.set_upnp(False, now)
+    assert out["outcome"] == "applied" and (out["before"], out["after"]) == (True, False)
+    assert f.upnp is False and acting.changes()[0]["setting"] == "upnp"
+    assert (await acting.set_upnp(False, now + 1000))["outcome"] == "unchanged"  # nothing to do
+    with pytest.raises(HubActionError) as e:
+        await acting.set_upnp(True, now + 5000)
+    assert e.value.status == 429
+    out = await acting.set_upnp(True, now + 61_000)
+    assert out["outcome"] == "applied" and f.upnp is True
+
+
+async def test_a_write_the_hub_accepts_but_ignores_is_not_applied(acting):
+    acting.fake.write_noop = True
+    out = await acting.set_upnp(False, 3_000_000_000_000)
+    assert out["outcome"] == "not_applied" and acting.fake.upnp is True
+
+
+async def test_a_write_the_hub_refuses_is_refused_and_tries_the_next_form_only_once(acting):
+    acting.fake.write_error = "XMO_NOT_WRITABLE_ERR"
+    out = await acting.set_upnp(False, 3_000_000_000_000)
+    assert out["outcome"] == "refused" and "XMO_NOT_WRITABLE_ERR" in out["reply"]
+    assert [w[0] for w in acting.fake.writes] == [UPNP, "Device/UPnP/Device[1]/Enable"]
+
+
+async def test_the_indexed_path_form_is_found_when_the_plain_one_is_unknown(acting):
+    acting.fake.index_form = True
+    out = await acting.set_upnp(False, 3_000_000_000_000)
+    assert out["outcome"] == "applied" and acting.fake.upnp is False
+    assert [w[0] for w in acting.fake.writes] == [UPNP, "Device/UPnP/Device[1]/Enable"]
+
+
+async def test_dmz_needs_a_lan_host_and_is_turned_on_and_off(acting):
+    from netwatch.services.hub.service import HubActionError
+
+    f, now = acting.fake, 3_000_000_000_000
+    for bad in ("", "8.8.8.8", "192.168.2.1", "127.0.0.1", "192.168.2.255", "nonsense"):
+        with pytest.raises(HubActionError) as e:
+            await acting.set_dmz(True, bad, now)
+        assert e.value.status == 422
+    assert f.writes == []
+    out = await acting.set_dmz(True, "192.168.2.15", now)
+    assert out["outcome"] == "applied" and f.dmz == {
+        "Enable": True,
+        "AdvancedDMZhost": "192.168.2.15",
+    }
+    assert [w[1] for w in f.writes] == ["192.168.2.15", True]  # address first, then the switch
+    out = await acting.set_dmz(False, None, now + 61_000)
+    assert out["outcome"] == "applied" and f.dmz["Enable"] is False
+
+
+async def test_changes_are_refused_when_hub_actions_are_off(svc):
+    from netwatch.services.hub.service import HubActionError
+
+    with pytest.raises(HubActionError) as e:
+        await svc.set_upnp(False)
+    assert e.value.status == 403 and svc.fake.writes == []
+
+
+def test_hub_change_api_guards_and_security_log(client):
+    from .conftest import CSRF  # noqa: F401
+
+    st = client.app.state
+    fake = FakeHub()
+    st.hub.client_factory = lambda h, p: client_for(fake, p)
+    client.put(
+        "/api/admin/hub", json={"host": "192.168.2.1", "enabled": True, "password": PASSWORD}
+    )
+    assert client.get("/api/admin/hub/changes").json() == {"actions": False, "changes": []}
+    r = client.put("/api/admin/hub/upnp", json={"enabled": False})
+    assert r.status_code == 403 and "turned off" in r.text and fake.writes == []
+    client.put("/api/admin/settings", json={"changes": {"hub_actions": True}})
+    assert (
+        client.put(
+            "/api/admin/hub/upnp", json={"enabled": False}, headers={"X-Requested-With": ""}
+        ).status_code
+        == 403
+    )
+    assert client.put("/api/admin/hub/upnp", json={"enabled": False, "x": 1}).status_code == 422
+    r = client.put("/api/admin/hub/upnp", json={"enabled": False})
+    assert r.status_code == 200 and r.json()["outcome"] == "applied" and fake.upnp is False
+    r = client.put("/api/admin/hub/dmz", json={"enabled": True, "host": "8.8.8.8"})
+    assert r.status_code == 422 and "LAN" in r.text
+    r = client.put("/api/admin/hub/dmz", json={"enabled": True, "host": "192.168.2.15"})
+    assert r.status_code == 200 and fake.dmz["AdvancedDMZhost"] == "192.168.2.15"
+    got = client.get("/api/admin/hub/changes").json()
+    assert got["actions"] is True and [c["setting"] for c in got["changes"]] == ["dmz", "upnp"]
+    log = [e["title"] for e in st.events.list(0, 10**14, kinds=["security"])]
+    assert any(t.startswith("Home Hub: changed UPnP True to False") for t in log)
+    assert any("DMZ" in t and "refused" in t for t in log)
+    assert PASSWORD not in json.dumps(log)
