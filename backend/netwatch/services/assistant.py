@@ -58,7 +58,8 @@ When a Deco looks at fault you may suggest restarting it: the diagnosis cause of
 Restart button and Admin, Deco mesh lists each Deco, but only when \"Deco actions (restart)\" \
 is turned on in Admin settings. A daily restart of the whole Wi-Fi network can be scheduled \
 there too; a Deco going offline at that time is a planned restart, not a fault. Admin, Home Hub \
-can switch the Hub's UPnP and DMZ when \"Home Hub actions (change settings)\" is turned on. \
+can switch the Hub's UPnP, DMZ and individual port forwards on or off when \
+\"Home Hub actions (change settings)\" is turned on. \
 NetWatch also tracks who is home, speed tests against the internet plan, and whether each \
 integration is still reading.
 

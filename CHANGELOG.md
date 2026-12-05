@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.36.0] - 2026-12-05
+### Added
+- **Turn Home Hub port forwards on and off from NetWatch.** With Home Hub actions on, the
+  Exposure page's port forwards table has a Turn off / Turn on button per forward, after a
+  confirmation that names the device and port. Each forward is addressed by its uid (never by
+  position), the result is read back from the Hub, and every change is listed with the Hub's reply
+  and the path that worked. Adding, editing and deleting forwards are not included.
+  `PUT /api/admin/hub/forward/{uid}`.
+
 ## [0.35.0] - 2026-12-05
 ### Added
 - **Change the Home Hub's UPnP and DMZ from NetWatch.** Off by default (Admin settings: "Home Hub
