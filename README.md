@@ -1,7 +1,7 @@
 # NetWatch
 > Self-hosted network diagnostics: find where and when connectivity fails, with evidence.
 
-![Version](https://img.shields.io/badge/version-0.35.0-blue)
+![Version](https://img.shields.io/badge/version-0.36.0-blue)
 
 ## Overview
 NetWatch continuously probes your gateway, mesh nodes, public anchors and chosen devices,
@@ -423,12 +423,13 @@ stops trying until you save the settings again, so a changed password can't lock
 
 **Changing Hub settings (optional).** Turn on **Home Hub actions (change settings)** in the Admin
 settings (Integrations). **Admin → Home Hub → Change settings** then switches **UPnP** and the
-**DMZ** host (a device on your LAN that becomes reachable from the internet on every port). Every
+**DMZ** host, and the Exposure page's port forwards table gets a **Turn off** / **Turn on** button
+per forward (adding, editing and deleting forwards stay in the Hub's own pages) (a device on your LAN that becomes reachable from the internet on every port). Every
 change asks first and names what it does, is saved with its old value, is read back from the Hub
 to prove it took (a change the Hub accepts but ignores is reported as such), and goes in the
 security log; there is one change per setting per minute. NetWatch can write nothing else on the
-Hub (an allowlist blocks passwords, Wi-Fi keys, firmware and everything outside UPnP and the
-DMZ), and it never resends a write that timed out. The Hub's write call is undocumented, so if a
+Hub (an allowlist blocks passwords, Wi-Fi keys, firmware and everything outside the UPnP, DMZ
+and port forward on/off switches), and it never resends a write that timed out. The Hub's write call is undocumented, so if a
 change shows as refused, the "Changes to the Hub" list shows the Hub's own reply.
 
 ### AdGuard Home

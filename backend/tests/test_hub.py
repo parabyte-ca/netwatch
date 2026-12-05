@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from urllib.parse import parse_qs, unquote
 
@@ -55,6 +56,7 @@ class FakeHub:
         self.write_error: str | None = None  # the Hub refuses every write with this description
         self.write_noop = False  # says yes but changes nothing
         self.index_form = False  # accepts only the "Device[1]" form of a path
+        self.forward_quoted = True  # forwards: accepts [@uid='N'] (True) or [@uid=N] (False)
 
     def h(self, s: str) -> str:
         f = hashlib.sha512 if self.method == "sha512" else hashlib.md5
@@ -102,6 +104,15 @@ class FakeHub:
         self.writes.append((xpath, value))
         if self.write_error:
             return {"error": {"description": self.write_error}}
+        m = re.search(r"PortMapping\[@uid='?(\d+)'?\]/Enable$", xpath)
+        if m:
+            if ("'" in xpath) != self.forward_quoted:
+                return {"error": {"description": "XMO_UNKNOWN_PATH_ERR"}}
+            if not self.write_noop:
+                for fw in self.mappings:
+                    if fw["uid"] == int(m.group(1)):
+                        fw["Enable"] = value
+            return {"callbacks": [{"parameters": {}}]}
         if ("[1]" in xpath) != self.index_form:
             return {"error": {"description": "XMO_UNKNOWN_PATH_ERR"}}
         if not self.write_noop:
@@ -215,6 +226,7 @@ async def test_exposure_reads_forwards_upnp_and_dmz():
     assert e["upnp_enabled"] is True and e["dmz_host"] is None and e["dmz_known"]
     plex, xbox = e["port_mappings"]
     assert plex["origin"] == "manual" and plex["internal_ip"] == "192.168.2.15"
+    assert (plex["uid"], xbox["uid"]) == (1, 2)
     assert xbox["origin"] == "upnp" and xbox["protocol"] == "UDP"
     fake.dmz = {"Enable": True, "AdvancedDMZhost": "192.168.2.50"}
     assert (await c.exposure())["dmz_host"] == "192.168.2.50"
@@ -380,12 +392,18 @@ UPNP = "Device/UPnP/Device/Enable"
         "Device/UPnP/Device/UPnPIGD",
         "Device/ManagementServer/Enable",
         "UPnP/Device/Enable",
+        "Device/NAT/PortMappings/PortMapping[@uid='1']/InternalClient",
+        "Device/NAT/PortMappings/PortMapping[@uid='1']/ExternalPort",
+        "Device/NAT/PortMappings/PortMapping[1]/Enable",
+        "Device/NAT/PortMappings/PortMapping[@uid='x']/Enable",
+        "Device/NAT/PortMappings/PortMapping[@uid='1']/Enable/extra",
+        "Device/NAT/PortMappings/PortMapping/Enable",
     ],
 )
 async def test_client_refuses_to_write_anything_but_upnp_and_dmz(path):
     fake = FakeHub()
     c = client_for(fake)
-    with pytest.raises(HubError, match="UPnP and DMZ"):
+    with pytest.raises(HubError, match="may only change"):
         await c.set_value(path, True)
     assert fake.writes == []
     await c.aclose()
@@ -530,4 +548,92 @@ def test_hub_change_api_guards_and_security_log(client):
     log = [e["title"] for e in st.events.list(0, 10**14, kinds=["security"])]
     assert any(t.startswith("Home Hub: changed UPnP True to False") for t in log)
     assert any("DMZ" in t and "refused" in t for t in log)
+    assert PASSWORD not in json.dumps(log)
+
+
+# ── port forwards on and off ──────────────────────────────────────────────────
+
+PLEX = "Device/NAT/PortMappings/PortMapping[@uid='1']/Enable"
+
+
+def test_the_forward_switch_paths_are_allowed_and_nothing_nearby_is():
+    from netwatch.services.hub.client import check_write_path
+
+    for ok in (PLEX, "Device/NAT/PortMappings/PortMapping[@uid=12]/Enable"):
+        assert check_write_path(ok) == ok
+
+
+async def test_a_forward_is_turned_off_and_on_with_the_form_the_hub_accepts(acting):
+    from netwatch.services.hub.service import HubActionError
+
+    f, now = acting.fake, 3_000_000_000_000
+    out = await acting.set_forward(1, False, now)
+    assert out["outcome"] == "applied" and out["label"] == "Plex 32400/TCP"
+    assert (out["before"], out["after"]) == (True, False) and out["path"] == PLEX
+    assert f.mappings[0]["Enable"] is False and f.mappings[1]["Enable"] is True  # only that one
+    assert acting.changes()[0]["setting"] == "forward"
+    assert (await acting.set_forward(1, False, now + 1000))["outcome"] == "unchanged"
+    with pytest.raises(HubActionError) as e:
+        await acting.set_forward(1, True, now + 5000)
+    assert e.value.status == 429
+    assert (await acting.set_forward(2, False, now + 5000))["outcome"] == "applied"  # its own limit
+    assert (await acting.set_forward(1, True, now + 61_000))["outcome"] == "applied"
+
+
+async def test_a_forward_falls_back_to_the_unquoted_form_once(acting):
+    acting.fake.forward_quoted = False
+    out = await acting.set_forward(1, False, 3_000_000_000_000)
+    assert out["outcome"] == "applied"
+    assert [w[0] for w in acting.fake.writes] == [
+        PLEX,
+        "Device/NAT/PortMappings/PortMapping[@uid=1]/Enable",
+    ]
+    assert out["path"].endswith("[@uid=1]/Enable")
+
+
+async def test_a_forward_the_hub_ignores_or_refuses_is_reported(acting):
+    acting.fake.write_noop = True
+    assert (await acting.set_forward(1, False, 3_000_000_000_000))["outcome"] == "not_applied"
+    acting.fake.write_noop = False
+    acting.fake.write_error = "XMO_NOT_WRITABLE_ERR"
+    out = await acting.set_forward(2, False, 3_000_000_000_000)
+    assert out["outcome"] == "refused" and "XMO_NOT_WRITABLE_ERR" in out["reply"]
+    assert acting.fake.mappings[1]["Enable"] is True
+
+
+async def test_an_unknown_forward_is_not_found_and_actions_off_is_refused(acting):
+    from netwatch.services.hub.service import HubActionError
+
+    with pytest.raises(HubActionError) as e:
+        await acting.set_forward(99, False, 3_000_000_000_000)
+    assert e.value.status == 404 and acting.fake.writes == []
+    acting.actions_on = lambda: False
+    with pytest.raises(HubActionError) as e:
+        await acting.set_forward(1, False)
+    assert e.value.status == 403
+
+
+def test_forward_api_guards_and_security_log(client):
+    st = client.app.state
+    fake = FakeHub()
+    st.hub.client_factory = lambda h, p: client_for(fake, p)
+    client.put(
+        "/api/admin/hub", json={"host": "192.168.2.1", "enabled": True, "password": PASSWORD}
+    )
+    url = "/api/admin/hub/forward/1"
+    r = client.put(url, json={"enabled": False})
+    assert r.status_code == 403 and fake.writes == []
+    client.put("/api/admin/settings", json={"changes": {"hub_actions": True}})
+    assert (
+        client.put(url, json={"enabled": False}, headers={"X-Requested-With": ""}).status_code
+        == 403
+    )
+    assert client.put(url, json={"enabled": False, "x": 1}).status_code == 422
+    assert client.put("/api/admin/hub/forward/0", json={"enabled": False}).status_code == 404
+    assert client.put("/api/admin/hub/forward/99", json={"enabled": False}).status_code == 404
+    r = client.put(url, json={"enabled": False})
+    assert r.status_code == 200 and r.json()["outcome"] == "applied"
+    assert fake.mappings[0]["Enable"] is False
+    log = [e["title"] for e in st.events.list(0, 10**14, kinds=["security"])]
+    assert "Home Hub: Plex 32400/TCP turned off" in log
     assert PASSWORD not in json.dumps(log)

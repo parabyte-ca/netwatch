@@ -576,17 +576,27 @@ async def _hub_change(request: Request, coro) -> dict:
         raise HTTPException(exc.status, str(exc)) from None
     if out["outcome"] == "unchanged":
         return out
-    change = f"{out['label']} {out['before']!r} to {out['after']!r}"
+    if out["setting"] == "forward":
+        change = f"{out['label']} turned {'on' if out['after'] else 'off'}"
+    else:
+        change = f"{out['label']} {out['before']!r} to {out['after']!r}"
     ok = out["outcome"] == "applied"
     reply = out.get("reply") or "no reply"
     title = (
-        f"Home Hub: changed {change}"
+        f"Home Hub: {change}"
+        if out["setting"] == "forward"
+        else f"Home Hub: changed {change}"
         if ok
         else f"Home Hub: {out['label']} change {out['outcome']} ({reply})"
     )
     await security_event(request, "warning", title,
                          {"action": "hub_change", "ok": ok, "setting": out["setting"]})  # fmt: skip
     return out
+
+
+class HubForwardIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
 
 
 @router.get("/hub/changes")
@@ -601,6 +611,14 @@ async def get_hub_changes(request: Request) -> dict:
 @router.put("/hub/upnp")
 async def put_hub_upnp(body: HubUpnpIn, request: Request) -> dict:
     return await _hub_change(request, request.app.state.hub.set_upnp(body.enabled))
+
+
+@router.put("/hub/forward/{uid}")
+async def put_hub_forward(uid: int, body: HubForwardIn, request: Request) -> dict:
+    """Turn one existing port forward on or off (no add, edit or delete)."""
+    if not 0 < uid <= 999_999:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no such port forward")
+    return await _hub_change(request, request.app.state.hub.set_forward(uid, body.enabled))
 
 
 @router.put("/hub/dmz")
