@@ -1013,6 +1013,21 @@ export interface HubStatus {
   suggestion?: string | null;
 }
 
+/** One change NetWatch asked the Home Hub to make (UPnP or DMZ), and what the Hub did. */
+export interface HubChange {
+  ts_ms: number;
+  setting: 'upnp' | 'dmz';
+  label: string;
+  outcome: 'applied' | 'not_applied' | 'refused' | 'unchanged';
+  before: boolean | string | null;
+  after: boolean | string | null;
+  reply: string | null;
+}
+export interface HubChanges {
+  actions: boolean;
+  changes: HubChange[];
+}
+
 export type MapNodeKind = 'internet' | 'isp' | 'hub' | 'switch' | 'host' | 'deco' | 'device' | 'group' | 'devgroup' | 'remote';
 
 export interface MapMember {
@@ -1565,6 +1580,10 @@ export const api = {
     request<HubStatus>('/api/admin/hub', { method: 'PUT', body: JSON.stringify(body) }),
   testHub: (host: string, password?: string) =>
     request<{ ok: boolean; error?: string; snapshot?: HubSnapshot; method?: string }>('/api/admin/hub/test', post({ host, password })),
+  hubChanges: () => request<HubChanges>('/api/admin/hub/changes'),
+  setHubUpnp: (enabled: boolean) => request<HubChange>('/api/admin/hub/upnp', { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  setHubDmz: (enabled: boolean, host?: string) =>
+    request<HubChange>('/api/admin/hub/dmz', { method: 'PUT', body: JSON.stringify({ enabled, host }) }),
   exploreHub: (xpath: string) => request<{ xpath: string; value: unknown }>('/api/admin/hub/explore', post({ xpath })),
   bufferbloat: () => request<{ running: boolean; nightly: boolean; tests: BufferbloatTest[] }>('/api/bufferbloat'),
   runBufferbloat: () => request<{ started: boolean }>('/api/bufferbloat/run', post()),
