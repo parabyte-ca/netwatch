@@ -109,6 +109,10 @@ FIELDS: tuple[Editable, ...] = (
              "Lets NetWatch restart one Deco or the whole Wi-Fi network from Admin, each after "
              "you confirm it. Restarting drops Wi-Fi for a few minutes. Off: NetWatch only "
              "reads.", True),
+    Editable("hub_actions", "integrations", "Home Hub actions (change settings)",
+             "Lets NetWatch switch the Home Hub's UPnP and DMZ from Admin, each after you "
+             "confirm it. A DMZ host is reachable from the internet on every port. Off: "
+             "NetWatch only reads.", True),
     Editable("assistant_dns_details", "integrations", "Ask NetWatch: DNS lookups per device",
              "Lets Ask NetWatch read which domains a device looked up or had blocked, to explain "
              "blocks. Those domain names are sent to Anthropic with your question. Off: it still "

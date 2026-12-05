@@ -368,6 +368,7 @@ def create_app(
         hub_store = HubStore(engine)
         app.state.hub_store = hub_store
         app.state.hub = HubService(store, events, hub_store, SecretBox(settings.data_dir))
+        app.state.hub.actions_on = lambda: bool(getattr(settings, "hub_actions", False))
         adguard_store = AdGuardStore(engine)
         app.state.adguard_store = adguard_store
         adguard_clients = AdGuardClientStore(engine)

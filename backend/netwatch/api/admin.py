@@ -553,6 +553,61 @@ async def test_hub(body: HubTestIn, request: Request) -> dict:
     return await hub.test(host, password)
 
 
+class HubUpnpIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+
+
+class HubDmzIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool
+    host: str | None = Field(default=None, max_length=45)
+
+
+async def _hub_change(request: Request, coro) -> dict:
+    """Run a Home Hub change: off by default, every attempt in the security log."""
+    from ..services.hub.service import HubActionError
+
+    try:
+        out = await coro
+    except HubActionError as exc:
+        await security_event(request, "warning", f"Home Hub: change refused: {exc}",
+                             {"action": "hub_change", "ok": False})  # fmt: skip
+        raise HTTPException(exc.status, str(exc)) from None
+    if out["outcome"] == "unchanged":
+        return out
+    change = f"{out['label']} {out['before']!r} to {out['after']!r}"
+    ok = out["outcome"] == "applied"
+    reply = out.get("reply") or "no reply"
+    title = (
+        f"Home Hub: changed {change}"
+        if ok
+        else f"Home Hub: {out['label']} change {out['outcome']} ({reply})"
+    )
+    await security_event(request, "warning", title,
+                         {"action": "hub_change", "ok": ok, "setting": out["setting"]})  # fmt: skip
+    return out
+
+
+@router.get("/hub/changes")
+async def get_hub_changes(request: Request) -> dict:
+    st = request.app.state
+    return {
+        "actions": bool(getattr(st.settings, "hub_actions", False)),
+        "changes": await asyncio.to_thread(st.hub.changes),
+    }
+
+
+@router.put("/hub/upnp")
+async def put_hub_upnp(body: HubUpnpIn, request: Request) -> dict:
+    return await _hub_change(request, request.app.state.hub.set_upnp(body.enabled))
+
+
+@router.put("/hub/dmz")
+async def put_hub_dmz(body: HubDmzIn, request: Request) -> dict:
+    return await _hub_change(request, request.app.state.hub.set_dmz(body.enabled, body.host))
+
+
 class HubExploreIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     xpath: str = Field(

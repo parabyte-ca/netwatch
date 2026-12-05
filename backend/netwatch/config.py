@@ -107,6 +107,8 @@ class Settings(BaseSettings):
     adguard_actions: bool = False
     # Lets NetWatch restart a Deco or the whole mesh (each after you confirm it).
     deco_actions: bool = False
+    # Lets NetWatch change the Home Hub's UPnP and DMZ settings (each after you confirm it).
+    hub_actions: bool = False
     # Ask NetWatch may read per-device DNS lookups (domain names go to Anthropic with a question).
     assistant_dns_details: bool = True
 
