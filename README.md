@@ -1,7 +1,7 @@
 # NetWatch
 > Self-hosted network diagnostics: find where and when connectivity fails, with evidence.
 
-![Version](https://img.shields.io/badge/version-0.36.0-blue)
+![Version](https://img.shields.io/badge/version-0.37.0-blue)
 
 ## Overview
 NetWatch continuously probes your gateway, mesh nodes, public anchors and chosen devices,
@@ -166,8 +166,8 @@ per group or device (internet off at night, YouTube off during homework). See th
   internet session. Restarts, link-down periods, session reconnects and a weak fibre signal
   become timeline events and top-confidence diagnosis causes, and the Bell incident report gains
   a "Bell line" section. Read-only unless you turn on **Home Hub actions** (off by default),
-  which lets you switch UPnP and the DMZ from Admin; an advanced explorer shows the Hub's raw data
-  with passwords hidden.
+  which lets you switch UPnP, the DMZ and port forwards from Admin; an advanced browser shows the
+  Hub's data as a tree (filter, copy a path, highlight what changed) with passwords hidden.
 - **AdGuard Home integration (read-only):** reads your AdGuard Home DNS server every minute:
   query volume, block rate, SERVFAIL and other errors, response time (average and 95th
   percentile) and the health of each upstream resolver. "AdGuard Home unreachable", "protection
@@ -417,7 +417,8 @@ printed on the Hub's label), press **Test connection**, then tick **Poll every m
 
 The Hub's API is undocumented and firmware-dependent; NetWatch detects the sign-in method
 (MD5 or SHA-512) itself. If a value such as the fibre level shows as missing, open
-**Advanced: explore the Hub's data** (e.g. `Device/Optical/Interfaces`) and send the output
+**Advanced: browse the Hub's data** (the quick buttons, or a path such as
+`Device/Optical/Interfaces`; **Copy path** copies a node's path) and send the output
 (passwords and keys are hidden) so the mapping can be adjusted. After 3 failed sign-ins NetWatch
 stops trying until you save the settings again, so a changed password can't lock the Hub.
 
