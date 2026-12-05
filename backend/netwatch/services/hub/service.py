@@ -75,6 +75,15 @@ def clean_dmz_host(raw: str, hub_ip: str) -> str:
     return str(ip)
 
 
+def forward_label(m: dict) -> str:
+    """A port forward in words, for the change list and the security log."""
+    ext = m.get("external_port")
+    end = m.get("external_port_end")
+    ports = f"{ext}-{end}" if ext and end else f"{ext}" if ext else "?"
+    name = (m.get("description") or "Forward")[:40]
+    return f"{name} {ports}/{m.get('protocol') or 'TCP'}"
+
+
 def _up(status: str | None) -> bool | None:
     if not status:
         return None
@@ -380,22 +389,25 @@ class HubService:
         client: HubClient,
         setting: str,
         label: str,
-        writes: list[tuple[str, str, object]],
+        writes: list[tuple[list[str], object]],
         read: Callable[[dict], object],
         expected: object,
         before: object,
         now: int,
     ) -> dict:
-        """Write, read the value back, and keep a record. ``writes`` are (base, leaf, value)."""
+        """Write, read the value back, and keep a record. ``writes`` are (path forms, value): the
+        forms are tried in order, once each, and the first the Hub accepts is the one recorded."""
         replies: list[str] = []
+        used: list[str] = []
         sent = False
         try:
-            for base, leaf, value in writes:
-                for path in _candidates(base, leaf):
+            for paths, value in writes:
+                for path in paths:
                     out = await client.set_value(path, value)
                     sent = True
                     replies.append(out["reply"])
                     if out["ok"]:
+                        used.append(out["path"])
                         break
                 else:
                     break  # the Hub refused every form of this write: do not go on to the next
@@ -419,6 +431,7 @@ class HubService:
             "before": before,
             "after": after,
             "reply": ", ".join(dict.fromkeys(replies))[:200] or None,
+            "path": ", ".join(used)[:200] or None,
         }
         self._record(entry)
         return entry
@@ -438,7 +451,7 @@ class HubService:
             client,
             "upnp",
             "UPnP",
-            [(UPNP_BASE, "Enable", enabled)],
+            [(_candidates(UPNP_BASE, "Enable"), enabled)],
             lambda e: e.get("upnp_enabled"),
             enabled,
             before,
@@ -461,13 +474,46 @@ class HubService:
                     "after": before, "label": "DMZ", "reply": None}  # fmt: skip
         self._check_cooldown("dmz", now)
         self._remember("dmz", now)
-        writes: list[tuple[str, str, object]] = []
+        writes: list[tuple[list[str], object]] = []
         if enabled:
-            writes.append((DMZ_BASE, "AdvancedDMZhost", host))
-        writes.append((DMZ_BASE, "Enable", enabled))
+            writes.append((_candidates(DMZ_BASE, "AdvancedDMZhost"), host))
+        writes.append((_candidates(DMZ_BASE, "Enable"), enabled))
         return await self._change(
             client, "dmz", "DMZ", writes, lambda e: e.get("dmz_host"), want, before, now
         )
+
+    async def set_forward(self, uid: int, enabled: bool, now_ms: int | None = None) -> dict:
+        """Turn one existing port forward on or off (addressed by its uid, never by position)."""
+        now = now_ms or int(time.time() * 1000)
+        client = await self._writer()
+        maps = (await client.exposure()).get("port_mappings")
+        if maps is None:
+            raise HubActionError(409, "this Hub does not report its port forwards")
+        fw = next((m for m in maps if m.get("uid") == uid), None)
+        if fw is None:
+            raise HubActionError(404, "that port forward no longer exists on the Hub")
+        label = forward_label(fw)
+        before = bool(fw["enabled"])
+        if before == enabled:
+            return {"ts_ms": now, "setting": "forward", "outcome": "unchanged", "before": before,
+                    "after": before, "label": label, "reply": None, "path": None}  # fmt: skip
+        key = f"forward:{uid}"
+        self._check_cooldown(key, now)
+        self._remember(key, now)
+        base = "Device/NAT/PortMappings/PortMapping"
+        forms = [f"{base}[@uid='{uid}']/Enable", f"{base}[@uid={uid}]/Enable"]
+
+        def read(e: dict) -> object:
+            return next(
+                (bool(m["enabled"]) for m in (e.get("port_mappings") or []) if m.get("uid") == uid),
+                None,
+            )
+
+        out = await self._change(
+            client, "forward", label, [(forms, enabled)], read, enabled, before, now
+        )
+        out["uid"] = uid
+        return out
 
     # ── test, explore, status ────────────────────────────────────────────────
 

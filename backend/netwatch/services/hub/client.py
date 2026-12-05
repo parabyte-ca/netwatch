@@ -30,9 +30,11 @@ log = logging.getLogger(__name__)
 ENDPOINT = "/cgi/json-req"
 OK = ("XMO_REQUEST_NO_ERR", "Ok", "XMO_NO_ERR")
 SECRET_KEY = re.compile(r"pass|key|secret|pin|psk|token|credential|wpa|wep", re.I)
-# The only paths NetWatch may write: the UPnP and DMZ switches (and the DMZ address).
+# The only paths NetWatch may write: the UPnP and DMZ switches (and the DMZ address), and the
+# on/off switch of one existing port forward (addressed by its uid, never by position).
 WRITE_ALLOWED = re.compile(
-    r"^Device/(UPnP/Device|Services/BellNetworkCfg/AdvancedDMZ)(\[[0-9]{1,2}\])?/(Enable|AdvancedDMZhost)$"
+    r"^(Device/(UPnP/Device|Services/BellNetworkCfg/AdvancedDMZ)(\[[0-9]{1,2}\])?/(Enable|AdvancedDMZhost)"
+    r"|Device/NAT/PortMappings/PortMapping\[@uid=('[0-9]{1,6}'|[0-9]{1,6})\]/Enable)$"
 )
 WRITE_DENIED = re.compile(
     r"pass|key|secret|psk|token|credential|wpa|wep|factory|reset|firmware|upgrade|"
@@ -48,7 +50,9 @@ class HubError(Exception):
 def check_write_path(xpath: str) -> str:
     """The path if NetWatch may write it, else HubError. Allowlist first, denylist as a backstop."""
     if not WRITE_ALLOWED.match(xpath) or WRITE_DENIED.search(urllib.parse.unquote(xpath)):
-        raise HubError("NetWatch may only change the UPnP and DMZ settings of the Hub")
+        raise HubError(
+            "NetWatch may only change the Hub's UPnP, DMZ and port forward on/off switches"
+        )
     return xpath
 
 
@@ -309,6 +313,7 @@ class HubClient:
             desc = "XMO_REQUEST_ACTION_ERR"
         return {
             "ok": desc in OK,
+            "path": xpath,
             "reply": str(desc)[:80],
             "elapsed_s": round(time.monotonic() - started, 1),
         }
@@ -393,6 +398,7 @@ def port_mapping(m: dict) -> dict:
     ext = _int(m.get("ExternalPort"))
     end = _int(m.get("ExternalPortEndRange")) or ext
     return {
+        "uid": _int(m.get("uid")),
         "enabled": bool(m.get("Enable", True)),
         "protocol": str(m.get("Protocol") or "TCP").upper()[:8],
         "external_port": ext,
