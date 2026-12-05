@@ -1,7 +1,7 @@
 # NetWatch
 > Self-hosted network diagnostics: find where and when connectivity fails, with evidence.
 
-![Version](https://img.shields.io/badge/version-0.34.0-blue)
+![Version](https://img.shields.io/badge/version-0.35.0-blue)
 
 ## Overview
 NetWatch continuously probes your gateway, mesh nodes, public anchors and chosen devices,
@@ -165,8 +165,9 @@ per group or device (internet off at night, YouTube off during homework). See th
   minute: restarts (from its uptime), fibre receive/transmit levels and link state, and the
   internet session. Restarts, link-down periods, session reconnects and a weak fibre signal
   become timeline events and top-confidence diagnosis causes, and the Bell incident report gains
-  a "Bell line" section. Read-only; an advanced explorer shows the Hub's raw data with
-  passwords hidden.
+  a "Bell line" section. Read-only unless you turn on **Home Hub actions** (off by default),
+  which lets you switch UPnP and the DMZ from Admin; an advanced explorer shows the Hub's raw data
+  with passwords hidden.
 - **AdGuard Home integration (read-only):** reads your AdGuard Home DNS server every minute:
   query volume, block rate, SERVFAIL and other errors, response time (average and 95th
   percentile) and the health of each upstream resolver. "AdGuard Home unreachable", "protection
@@ -419,6 +420,16 @@ The Hub's API is undocumented and firmware-dependent; NetWatch detects the sign-
 **Advanced: explore the Hub's data** (e.g. `Device/Optical/Interfaces`) and send the output
 (passwords and keys are hidden) so the mapping can be adjusted. After 3 failed sign-ins NetWatch
 stops trying until you save the settings again, so a changed password can't lock the Hub.
+
+**Changing Hub settings (optional).** Turn on **Home Hub actions (change settings)** in the Admin
+settings (Integrations). **Admin → Home Hub → Change settings** then switches **UPnP** and the
+**DMZ** host (a device on your LAN that becomes reachable from the internet on every port). Every
+change asks first and names what it does, is saved with its old value, is read back from the Hub
+to prove it took (a change the Hub accepts but ignores is reported as such), and goes in the
+security log; there is one change per setting per minute. NetWatch can write nothing else on the
+Hub (an allowlist blocks passwords, Wi-Fi keys, firmware and everything outside UPnP and the
+DMZ), and it never resends a write that timed out. The Hub's write call is undocumented, so if a
+change shows as refused, the "Changes to the Hub" list shows the Hub's own reply.
 
 ### AdGuard Home
 Under **Admin → AdGuard Home**, enter the address and web interface port of your AdGuard Home
