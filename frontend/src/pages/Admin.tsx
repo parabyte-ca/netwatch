@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EventRow } from '../components/EventRow';
 import { ConfirmDialog, type Confirm } from '../components/ConfirmDialog';
 import { DecoDailyRestart } from '../components/DecoDailyRestart';
+import { HubBrowser } from '../components/HubBrowser';
 import { HubSettings } from '../components/HubSettings';
 import { restartConfirm, restartNote } from '../components/DecoRestart';
 import { api, type AdGuardStatus, type AssistantStatus, type DecoStatus, type DecoTestResult, type HubStatus, type SettingField, type SettingsResponse } from '../lib/api';
@@ -519,8 +520,6 @@ function HubCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [test, setTest] = useState<string | null>(null);
-  const [xpath, setXpath] = useState('Device/DeviceInfo');
-  const [raw, setRaw] = useState<string | null>(null);
 
   const apply = (d: HubStatus) => {
     setSt(d);
@@ -557,11 +556,6 @@ function HubCard() {
           (o?.rx_dbm != null ? `, fibre ${o.rx_dbm} dBm` : ', fibre level not found (see Explore below)')
         : `Test failed: ${r.error}`);
     });
-  const explore = () =>
-    run(async () => {
-      const r = await api.exploreHub(xpath.trim());
-      setRaw(JSON.stringify(r.value, null, 2) ?? 'null');
-    });
 
   if (!st) return <Card title="Home Hub">{error ? <p className="text-sm text-rose-400">{error}</p> : null}</Card>;
   const snap = st.snapshot;
@@ -571,7 +565,7 @@ function HubCard() {
         <p className="text-xs text-slate-400">
           Reads the Bell Home Hub's own view of the line every minute: restarts (from its uptime), the fibre signal level and
           link state, and the internet session. It turns them into timeline events that settle "is it Bell or is it us?".
-          Read-only: NetWatch never changes a setting on the Hub. The admin password is encrypted like the Deco's.
+          Read-only unless you turn on Home Hub actions (under Change settings below). The admin password is encrypted like the Deco's.
         </p>
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1">
@@ -617,13 +611,8 @@ function HubCard() {
         {st.password_set && <HubSettings />}
         {st.password_set && (
           <details className="rounded-md bg-slate-950 p-2 ring-1 ring-slate-800">
-            <summary className="cursor-pointer text-xs text-slate-400">Advanced: explore the Hub's data (passwords and keys hidden)</summary>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <input aria-label="Hub data path" className={`${input} min-w-0 flex-1 font-mono text-xs`} value={xpath} onChange={(e) => setXpath(e.target.value)} />
-              <button className={`${btn} text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800`} disabled={busy} onClick={() => void explore()}>Read</button>
-            </div>
-            <p className="mt-1 text-[11px] text-slate-500">e.g. Device/Optical/Interfaces, Device/PPP/Interfaces, Device/NAT/PortMappings</p>
-            {raw && <pre className="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all text-[11px] text-slate-300">{raw}</pre>}
+            <summary className="cursor-pointer text-xs text-slate-400">Advanced: browse the Hub's data (passwords and keys hidden)</summary>
+            <div className="mt-2"><HubBrowser /></div>
           </details>
         )}
       </div>
