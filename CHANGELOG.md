@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.37.0] - 2026-12-05
+### Changed
+- **A better Hub data browser.** Admin → Home Hub → Advanced now shows the Hub's data as a tree
+  instead of raw text: expand and collapse objects and lists (list items show their uid), filter by
+  key or value, copy a node's path, read a nested object on its own, jump to common areas with quick
+  buttons, and see which values changed since the last read of the same path. Passwords and keys
+  stay hidden. Read-only; no new data is stored.
+
 ## [0.36.0] - 2026-12-05
 ### Added
 - **Turn Home Hub port forwards on and off from NetWatch.** With Home Hub actions on, the
