@@ -520,6 +520,7 @@ export interface OpenService {
 }
 
 export interface PortForward {
+  uid?: number | null;
   enabled: boolean;
   protocol: string;
   external_port: number | null;
@@ -1016,12 +1017,14 @@ export interface HubStatus {
 /** One change NetWatch asked the Home Hub to make (UPnP or DMZ), and what the Hub did. */
 export interface HubChange {
   ts_ms: number;
-  setting: 'upnp' | 'dmz';
+  setting: 'upnp' | 'dmz' | 'forward';
   label: string;
   outcome: 'applied' | 'not_applied' | 'refused' | 'unchanged';
   before: boolean | string | null;
   after: boolean | string | null;
   reply: string | null;
+  /** the Hub path that took the write, to see which form this firmware accepts */
+  path?: string | null;
 }
 export interface HubChanges {
   actions: boolean;
@@ -1582,6 +1585,8 @@ export const api = {
     request<{ ok: boolean; error?: string; snapshot?: HubSnapshot; method?: string }>('/api/admin/hub/test', post({ host, password })),
   hubChanges: () => request<HubChanges>('/api/admin/hub/changes'),
   setHubUpnp: (enabled: boolean) => request<HubChange>('/api/admin/hub/upnp', { method: 'PUT', body: JSON.stringify({ enabled }) }),
+  setHubForward: (uid: number, enabled: boolean) =>
+    request<HubChange>(`/api/admin/hub/forward/${uid}`, { method: 'PUT', body: JSON.stringify({ enabled }) }),
   setHubDmz: (enabled: boolean, host?: string) =>
     request<HubChange>('/api/admin/hub/dmz', { method: 'PUT', body: JSON.stringify({ enabled, host }) }),
   exploreHub: (xpath: string) => request<{ xpath: string; value: unknown }>('/api/admin/hub/explore', post({ xpath })),

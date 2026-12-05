@@ -144,6 +144,7 @@ export function HubSettings() {
             <li key={`${c.ts_ms}-${c.setting}`}>
               {fmtAgo(c.ts_ms, Date.now())}: {c.label} {show(c.before)} to {show(c.after)}, {OUTCOME[c.outcome]}
               {c.reply && c.outcome !== 'applied' ? ` (${c.reply})` : ''}.
+              {c.path && <span className="font-mono text-[10px] text-slate-500"> via {c.path}</span>}
             </li>
           ))}
         </ul>

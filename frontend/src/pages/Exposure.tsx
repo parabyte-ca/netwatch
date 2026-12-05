@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, type ExposureFinding, type OpenService, type PortForward } from '../lib/api';
+import { ConfirmDialog, type Confirm } from '../components/ConfirmDialog';
 import { fmtTime, SEVERITY_DOT } from '../lib/format';
 import { usePolling } from '../lib/usePolling';
 
@@ -35,31 +36,71 @@ function Finding({ f }: { f: ExposureFinding }) {
   );
 }
 
-function Forwards({ forwards }: { forwards: PortForward[] }) {
+const portText = (f: PortForward) => `${f.external_port}${f.external_port_end ? `–${f.external_port_end}` : ''}/${f.protocol.toLowerCase()}`;
+
+function Forwards({ forwards, actions }: { forwards: PortForward[]; actions: boolean }) {
+  const [over, setOver] = useState<Record<number, boolean>>({});
+  const [ask, setAsk] = useState<Confirm | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const on = (f: PortForward) => (f.uid != null && f.uid in over ? over[f.uid]! : f.enabled);
+  const toggle = (f: PortForward) => {
+    const turnOn = !on(f);
+    const who = f.device_label ?? f.internal_ip ?? 'The device';
+    setAsk({
+      title: `${turnOn ? 'Turn on' : 'Turn off'} the forward for ${who}?`,
+      body: (
+        <p>
+          {turnOn
+            ? `${who} will be reachable from the internet on ${portText(f)}.`
+            : `${who} will no longer be reachable from the internet on ${portText(f)}.`}
+          {f.origin === 'upnp' && ' The device made this forward itself (UPnP), so it may come back while UPnP is on.'}
+        </p>
+      ),
+      confirmLabel: turnOn ? 'Turn on' : 'Turn off',
+      danger: turnOn,
+      run: async () => {
+        const c = await api.setHubForward(f.uid!, turnOn);
+        if (c.outcome === 'applied') setOver((o) => ({ ...o, [f.uid!]: turnOn }));
+        setNote(`${c.label}: ${c.outcome === 'applied' ? 'done' : c.outcome === 'unchanged' ? 'already set' : c.outcome === 'not_applied' ? 'the Hub said yes but did not change it' : 'the Hub refused it'}${c.reply && c.outcome !== 'applied' ? ` (${c.reply})` : ''}.`);
+      },
+    });
+  };
   if (!forwards.length) return <p className="text-sm text-slate-400">The Home Hub forwards no ports. Nothing on the LAN is reachable from the internet through it.</p>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="text-left text-xs uppercase tracking-wide text-slate-500">
-          <tr><th className="py-1 pr-3">Internet port</th><th className="pr-3">To</th><th className="pr-3">Added by</th><th>Description</th></tr>
+          <tr><th className="py-1 pr-3">Internet port</th><th className="pr-3">To</th><th className="pr-3">Added by</th><th className="pr-3">Description</th>{actions && <th><span className="sr-only">Switch</span></th>}</tr>
         </thead>
         <tbody className="divide-y divide-slate-800">
           {forwards.map((f, i) => (
-            <tr key={i} className={f.enabled ? '' : 'text-slate-500'}>
+            <tr key={i} className={on(f) ? '' : 'text-slate-500'}>
               <td className="py-1.5 pr-3 tabular-nums">
-                {f.external_port}{f.external_port_end ? `–${f.external_port_end}` : ''}/{f.protocol.toLowerCase()}
-                {!f.enabled && ' (off)'}
+                {portText(f)}
+                {!on(f) && ' (off)'}
               </td>
               <td className="pr-3">
                 {f.device_id ? <Link to={`/devices/${f.device_id}`} className="text-slate-100 hover:text-sky-300">{f.device_label}</Link> : <span className="font-mono text-xs">{f.internal_ip}</span>}
                 <span className="text-xs text-slate-500"> :{f.internal_port}</span>
               </td>
               <td className="pr-3">{f.origin === 'upnp' ? <span className="text-amber-300">the device (UPnP)</span> : 'you (Hub settings)'}</td>
-              <td className="text-xs text-slate-400">{f.description ?? '—'}</td>
+              <td className="pr-3 text-xs text-slate-400">{f.description ?? '—'}</td>
+              {actions && (
+                <td>
+                  {f.uid != null && (
+                    <button className="rounded-md px-2 py-0.5 text-xs text-slate-200 ring-1 ring-slate-700 hover:bg-slate-800"
+                      aria-label={`${on(f) ? 'Turn off' : 'Turn on'} the forward on ${portText(f)}`} onClick={() => toggle(f)}>
+                      {on(f) ? 'Turn off' : 'Turn on'}
+                    </button>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
       </table>
+      {note && <p className="mt-2 text-xs text-emerald-300" role="status">{note}</p>}
+      {ask && <ConfirmDialog confirm={ask} onClose={() => setAsk(null)} />}
     </div>
   );
 }
@@ -93,6 +134,10 @@ function Services({ services }: { services: OpenService[] }) {
 export function Exposure() {
   const { data, error, refresh } = usePolling(api.exposure, 3_000);
   const [err, setErr] = useState<string | null>(null);
+  const [hubActions, setHubActions] = useState(false);
+  useEffect(() => {
+    api.hubChanges().then((d) => setHubActions(d?.actions === true), () => undefined);
+  }, []);
   const run = async () => {
     setErr(null);
     try {
@@ -144,7 +189,7 @@ export function Exposure() {
               UPnP is {data.hub?.upnp_enabled == null ? 'unknown' : data.hub.upnp_enabled ? 'on (devices can open ports themselves)' : 'off'}
               {data.hub?.dmz_known && <> · DMZ {data.hub.dmz_host ? <span className="text-rose-300">on → {data.hub.dmz_host}</span> : 'off'}</>}
             </p>
-            <Forwards forwards={data.forwards} />
+            <Forwards forwards={data.forwards} actions={hubActions} />
           </div>
         )}
       </Section>

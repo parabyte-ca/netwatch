@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Exposure } from './Exposure';
@@ -41,5 +41,42 @@ describe('Exposure', () => {
     expect(within(lan).getByText('Garage camera')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Scan now' }));
     await vi.waitFor(() => expect(f).toHaveBeenCalledWith('/api/exposure/scan', expect.anything()));
+  });
+
+  it('turns a forward off after confirming, only when Home Hub actions are on', async () => {
+    const withUid = { ...summary, forwards: summary.forwards.map((f, i) => ({ ...f, uid: i + 1 })) };
+    const calls: { url: string; method: string; body?: unknown }[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url === '/api/admin/hub/changes') return new Response(JSON.stringify({ actions: true, changes: [] }));
+      if (url.startsWith('/api/admin/hub/forward/')) {
+        calls.push({ url, method, body: JSON.parse(String(init?.body)) });
+        return new Response(JSON.stringify({ outcome: 'applied', label: 'Plex 32400/TCP', before: true, after: false, reply: null }));
+      }
+      return new Response(JSON.stringify(withUid));
+    });
+    render(<MemoryRouter><Exposure /></MemoryRouter>);
+    const internet = await screen.findByRole('region', { name: 'Reachable from the internet' });
+    const btn = await within(internet).findByRole('button', { name: 'Turn off the forward on 32400/tcp' });
+    fireEvent.click(btn);
+    expect(calls).toHaveLength(0);
+    const dlg = await screen.findByRole('dialog');
+    expect(dlg).toHaveTextContent('TrueNAS will no longer be reachable from the internet on 32400/tcp');
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Turn off' }));
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/admin/hub/forward/1', method: 'PUT', body: { enabled: false } }));
+    expect(await within(internet).findByText(/\(off\)/)).toBeInTheDocument();
+    expect(within(internet).getByRole('button', { name: 'Turn on the forward on 32400/tcp' })).toBeInTheDocument();
+  });
+
+  it('shows no on/off buttons when Home Hub actions are off', async () => {
+    const withUid = { ...summary, forwards: summary.forwards.map((f, i) => ({ ...f, uid: i + 1 })) };
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      if (String(input) === '/api/admin/hub/changes') return new Response(JSON.stringify({ actions: false, changes: [] }));
+      return new Response(JSON.stringify(withUid));
+    });
+    render(<MemoryRouter><Exposure /></MemoryRouter>);
+    await screen.findByText('Telnet (23) is open on Garage camera');
+    expect(screen.queryByRole('button', { name: /Turn off the forward/ })).toBeNull();
   });
 });
