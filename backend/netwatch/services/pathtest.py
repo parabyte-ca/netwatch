@@ -12,6 +12,8 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
+import signal
 import time
 from collections.abc import Awaitable, Callable
 
@@ -89,16 +91,28 @@ def summarise(hops: list[dict]) -> dict:
 Runner = Callable[[list[str], float], Awaitable[tuple[int, str, str]]]
 
 
+def _kill_group(proc: asyncio.subprocess.Process) -> None:
+    """SIGKILL the command's whole process group (it was started in its own session), so helpers
+    such as mtr-packet die with it instead of being orphaned to PID 1 as zombies."""
+    with contextlib.suppress(ProcessLookupError):
+        os.killpg(proc.pid, signal.SIGKILL)
+
+
 async def run_process(cmd: list[str], limit_s: float) -> tuple[int, str, str]:
+    # Own session, so the whole group (mtr and its mtr-packet helper) can be killed together.
     proc = await asyncio.create_subprocess_exec(
-        *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE
+        *cmd,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        start_new_session=True,
     )
     try:
         out, err = await asyncio.wait_for(proc.communicate(), limit_s)
-    except TimeoutError:
-        with contextlib.suppress(ProcessLookupError):
-            proc.kill()
+    except (TimeoutError, asyncio.CancelledError) as exc:
+        _kill_group(proc)
         await proc.wait()
+        if isinstance(exc, asyncio.CancelledError):
+            raise
         return 124, "", "timed out"
     return proc.returncode or 0, out.decode(errors="replace"), err.decode(errors="replace")
 
