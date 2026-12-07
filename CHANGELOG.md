@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.37.1] - 2026-12-07
+### Fixed
+- **Zombie (defunct) processes piling up in the container.** NetWatch runs as PID 1 and never
+  reaped the helper processes `mtr` leaves behind (`mtr-packet`) when a path test is stopped on
+  its time limit, so hundreds accumulated over weeks. The container now runs with Docker's init
+  process (`init: true` in `docker-compose.yml`, `--init` in the scripts that use `docker run`),
+  which reaps orphaned children. Path tests and throughput tests also start their command in its
+  own session and, on a timeout or cancellation, kill the whole process group, so no helper is left
+  running. The image smoke test now fails if PID 1 is not the init process or any process is
+  defunct.
+
 ## [0.37.0] - 2026-12-05
 ### Changed
 - **A better Hub data browser.** Admin → Home Hub → Advanced now shows the Hub's data as a tree
