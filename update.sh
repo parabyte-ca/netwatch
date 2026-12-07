@@ -89,7 +89,7 @@ backup_db() {
 # Run a small sh script against data/ inside a throwaway, network-less container.
 in_data_container() {
     local script="$1"; shift
-    docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
+    docker run --rm --init --network none --cap-drop ALL --security-opt no-new-privileges \
         --entrypoint sh -v "$DATA_DIR:/data" "$IMAGE:latest" -c "$script" sh "$@"
 }
 

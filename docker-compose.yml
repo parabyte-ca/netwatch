@@ -10,6 +10,10 @@ services:
     container_name: netwatch
     restart: unless-stopped
 
+    # The app is PID 1; without an init process nothing reaps the helpers mtr leaves behind and
+    # they pile up as zombies. Docker's built-in init (tini) reaps them.
+    init: true
+
     # Host networking is required for ARP, mDNS, SSDP and for probing from the host's real
     # interface. The web UI listens on NETWATCH_PORT (default 8090) directly on the host.
     network_mode: host

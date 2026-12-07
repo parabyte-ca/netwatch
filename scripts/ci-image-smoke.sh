@@ -56,12 +56,19 @@ DATA="$(mktemp -d)"
 # The container's root has no CAP_DAC_OVERRIDE, so it can only write where permissions allow;
 # on TrueNAS setup.sh makes data/ root-owned, here the runner's temp dir must be opened up.
 chmod 777 "$DATA"
-docker run -d --name netwatch-smoke "${HARDENING[@]}" --read-only --tmpfs /tmp \
+docker run -d --init --name netwatch-smoke "${HARDENING[@]}" --read-only --tmpfs /tmp \
     -e NETWATCH_PORT=8099 -e NETWATCH_UPDATE_CHECK=false -v "$DATA:/data" "$IMAGE" >/dev/null
 trap 'docker rm -f netwatch-smoke >/dev/null 2>&1 || true' EXIT
 for _ in $(seq 1 30); do
     if curl -fsS http://127.0.0.1:8099/health >/dev/null 2>&1; then
         curl -fsS http://127.0.0.1:8099/health; echo
+        # An init process (docker --init, as in docker-compose.yml) must be PID 1 and nothing may
+        # be left defunct: the app would never reap its children otherwise.
+        init="$(docker exec netwatch-smoke cat /proc/1/comm)"
+        zombies="$(docker exec netwatch-smoke sh -c 'grep -l "^State:.Z" /proc/[0-9]*/status 2>/dev/null | wc -l')"
+        echo "PID 1: $init, zombie processes: $zombies"
+        [ "$init" = "docker-init" ] || { echo "PID 1 is not the init process" >&2; exit 1; }
+        [ "$zombies" -eq 0 ] || { echo "defunct processes in the container" >&2; exit 1; }
         exit 0
     fi
     sleep 2

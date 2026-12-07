@@ -1,9 +1,22 @@
+import asyncio
+import contextlib
+import ctypes
 import json
+import os
+import signal
+import sys
+import time
 
 import pytest
 
 from netwatch.probes.base import TargetSpec
-from netwatch.services.pathtest import PathStore, PathTester, first_persistent_loss, parse_mtr_json
+from netwatch.services.pathtest import (
+    PathStore,
+    PathTester,
+    first_persistent_loss,
+    parse_mtr_json,
+    run_process,
+)
 
 from .conftest import make_target
 
@@ -155,3 +168,75 @@ async def test_outage_trigger_cooldown_and_kinds(store):
     assert len(runner.calls) == 1
     assert ps.list()[0]["trigger"] == "outage"
     await pt.stop()
+
+
+# ── run_process: no helper processes left behind ──────────────────────────────
+
+PR_SET_CHILD_SUBREAPER = 36
+
+
+@pytest.fixture
+def subreaper():
+    """Make this process adopt orphaned grandchildren, so a test can tell whether a command's
+    helper was killed (and reap it) instead of it being left to PID 1, which in the container
+    never reaped and let zombies pile up."""
+    if not sys.platform.startswith("linux"):
+        pytest.skip("needs Linux (PR_SET_CHILD_SUBREAPER)")
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0:
+        pytest.skip("cannot become a subreaper here")
+    yield
+    libc.prctl(PR_SET_CHILD_SUBREAPER, 0, 0, 0, 0)
+
+
+def _helper_pid(pidfile, wait_s: float = 5.0) -> int:
+    deadline = time.monotonic() + wait_s
+    while time.monotonic() < deadline:
+        text = pidfile.read_text().strip() if pidfile.exists() else ""
+        if text:
+            return int(text)
+        time.sleep(0.02)
+    raise AssertionError("the command never started its helper")
+
+
+def _assert_helper_killed_and_reaped(pid: int) -> None:
+    """The helper must be dead (killed by SIGKILL) and, being adopted by this process, reaped
+    here: it is neither still running nor left as a zombie."""
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        with contextlib.suppress(ChildProcessError):
+            got, status = os.waitpid(pid, os.WNOHANG)
+            if got == pid:
+                assert os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGKILL
+                return
+        time.sleep(0.02)
+    os.kill(pid, signal.SIGKILL)  # do not leave it running if the assertion below fails
+    raise AssertionError(f"helper {pid} outlived the command")
+
+
+async def test_run_process_returns_output_and_the_exit_code():
+    assert await run_process(["sh", "-c", "echo hi; echo oops >&2; exit 3"], 5) == (
+        3,
+        "hi\n",
+        "oops\n",
+    )
+
+
+async def test_a_timed_out_command_leaves_no_helper_behind(subreaper, tmp_path):
+    pidfile = tmp_path / "helper.pid"
+    # Like mtr and mtr-packet: the command starts a helper and waits for it.
+    cmd = ["sh", "-c", f"sleep 60 & echo $! > {pidfile}; wait"]
+    code, out, err = await run_process(cmd, 0.5)
+    assert (code, out, err) == (124, "", "timed out")
+    _assert_helper_killed_and_reaped(_helper_pid(pidfile))
+
+
+async def test_a_cancelled_command_leaves_no_helper_behind(subreaper, tmp_path):
+    pidfile = tmp_path / "helper.pid"
+    cmd = ["sh", "-c", f"sleep 60 & echo $! > {pidfile}; wait"]
+    task = asyncio.create_task(run_process(cmd, 30))
+    pid = await asyncio.to_thread(_helper_pid, pidfile)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    _assert_helper_killed_and_reaped(pid)
