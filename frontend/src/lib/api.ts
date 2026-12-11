@@ -1079,6 +1079,7 @@ export interface MapNode {
     tx_dbm?: number | null;
     wan_up?: boolean | null;
     wan_ip?: string | null;
+    ports?: { port: string; up: boolean; bit_rate: number | null; hosts: number; down_bps: number | null; up_bps: number | null }[];
     last_seen_ms?: number;
     group?: GroupRef | null;
     tags?: string[];
@@ -1157,6 +1158,10 @@ export interface Asset {
 export interface AssetHints {
   unclaimed: { id: number; label: string }[];
   decos: { deco_mac: string; deco: string; name: string; devices: { id: number; label: string }[] }[];
+  /** devices alone on one of the Hub's own LAN ports */
+  hub_direct?: { port: string; device: { id: number; label: string } }[];
+  /** a Hub port with several hosts behind it and no switch drawn on the Hub yet */
+  hub_uplink?: { port: string; bit_rate: number | null; host_count: number } | null;
 }
 /** Switches you drew on the map, the Decos they can plug into, what is pinned, and where one probably is. */
 export interface AssetsState {

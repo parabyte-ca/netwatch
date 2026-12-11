@@ -121,6 +121,24 @@ describe('SwitchTools', () => {
     await waitFor(() => expect(calls).toContainEqual({ url: '/api/assets/assign', method: 'POST', body: { nodes: ['dev:21', 'dev:22', 'dev:23'], parent: 'asset:3' } }));
   });
 
+  it('suggests pinning a device that is alone on a Hub port, and adding a switch where several sit behind one', async () => {
+    const hints = {
+      unclaimed: [], decos: [],
+      hub_direct: [{ port: 'PHY1', device: { id: 31, label: 'AdGuard Home' } }],
+      hub_uplink: { port: 'PHY5', bit_rate: 2500, host_count: 60 },
+    };
+    const calls = mock(base({ hints }));
+    render(<SwitchTools onChanged={async () => undefined} />);
+    expect(await screen.findByText(/AdGuard Home looks plugged straight into the Home Hub \(PHY1\)/)).toBeInTheDocument();
+    expect(screen.getByText(/60 devices behind PHY5 \(2.5 Gbps\)/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Pin AdGuard Home to the Hub' }));
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/assets/assign', method: 'POST', body: { nodes: ['dev:31'], parent: 'hub' } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a switch on the Hub' }));
+    await waitFor(() => expect(calls).toContainEqual({ url: '/api/assets', method: 'POST', body: { name: 'Switch on PHY5', uplink: 'hub' } }));
+    // only the switch is created: the 60 devices are never pinned for you
+    expect(calls.filter((c) => c.url === '/api/assets/assign')).toHaveLength(1);
+  });
+
   it('stays quiet when the reply is not a switch list', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
     const { container } = render(<SwitchTools onChanged={async () => undefined} />);

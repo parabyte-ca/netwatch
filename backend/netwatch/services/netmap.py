@@ -518,6 +518,18 @@ class NetMap:
             "tx_dbm": opt.get("tx_dbm"),
             "wan_up": snap.get("wan_up"),
             "wan_ip": snap.get("wan_ip"),
+            "ports": [
+                {
+                    "port": p["port"],
+                    "up": p["up"],
+                    "bit_rate": p["bit_rate"],
+                    "cable": p["cable"],
+                    "hosts": len(p["macs"]),
+                    "down_bps": p.get("down_bps"),
+                    "up_bps": p.get("up_bps"),
+                }
+                for p in (getattr(hub, "ports", None) or [])
+            ],
         }
 
     @staticmethod

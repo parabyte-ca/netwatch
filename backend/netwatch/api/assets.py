@@ -85,7 +85,13 @@ async def _state(request: Request) -> dict:
             for mac, d in sorted(decos.items(), key=lambda kv: str(kv[1].get("name")))
         ],
         "pins": pins,
-        "hints": hints(rows, decos, pins),
+        "hints": hints(
+            rows,
+            decos,
+            pins,
+            getattr(getattr(st, "hub", None), "ports", None),
+            any(a.get("uplink") == "hub" for a in items),
+        ),
     }
 
 

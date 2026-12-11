@@ -37,7 +37,9 @@ export function SwitchTools({ onChanged, refreshKey }: { onChanged: () => Promis
   }
 
   if (!state) return null;
-  const hints = state.hints.decos;
+  const hints = Array.isArray(state.hints.decos) ? state.hints.decos : [];
+  const direct = Array.isArray(state.hints.hub_direct) ? state.hints.hub_direct : [];
+  const busyPort = state.hints.hub_uplink ?? null;
   return (
     <section className="space-y-2" aria-label="Switches">
       <div className="flex flex-wrap items-center gap-2">
@@ -78,6 +80,26 @@ export function SwitchTools({ onChanged, refreshKey }: { onChanged: () => Promis
           </button>
         </p>
       ))}
+      {direct.map((h) => (
+        <p key={h.port} className="rounded-md bg-sky-950/30 p-2 text-xs text-sky-100 ring-1 ring-sky-900">
+          {h.device.label} looks plugged straight into the Home Hub ({h.port}).{' '}
+          <button className="font-medium text-sky-300 underline" disabled={busy}
+            onClick={() => void run(() => api.assignAssets([`dev:${h.device.id}`], 'hub'))}>
+            Pin {h.device.label} to the Hub
+          </button>
+        </p>
+      ))}
+      {busyPort && (
+        <p className="rounded-md bg-sky-950/30 p-2 text-xs text-sky-100 ring-1 ring-sky-900">
+          The Hub sees {busyPort.host_count} devices behind {busyPort.port}
+          {busyPort.bit_rate ? ` (${busyPort.bit_rate >= 1000 ? `${busyPort.bit_rate / 1000} Gbps` : `${busyPort.bit_rate} Mbps`})` : ''}, so a
+          switch or Deco is plugged into it. Some of them are Wi-Fi devices behind a Deco, so NetWatch will not pin them for you.{' '}
+          <button className="font-medium text-sky-300 underline" disabled={busy}
+            onClick={() => void run(() => api.addAsset({ name: `Switch on ${busyPort.port}`.slice(0, 40), uplink: 'hub' }))}>
+            Add a switch on the Hub
+          </button>
+        </p>
+      )}
       {err && <p className="text-xs text-rose-300" role="alert">{err}</p>}
     </section>
   );

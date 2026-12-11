@@ -384,6 +384,11 @@ class HubClient:
             "dmz_known": bool(dmz),
         }
 
+    async def ports(self) -> list[dict]:
+        """The Hub's LAN ports and which known devices sit behind each (read only)."""
+        hosts, ifaces = await self.get_values(["Device/Hosts/Hosts", "Device/Ethernet/Interfaces"])
+        return hub_ports(_list(_unwrap(hosts, "Hosts")), _list(_unwrap(ifaces, "Interfaces")))
+
     async def explore(self, xpath: str) -> Any:
         """Raw value of any path, credentials hidden (to find fields on a new firmware)."""
         (value,) = await self.get_values([xpath])
@@ -409,6 +414,41 @@ def port_mapping(m: dict) -> dict:
         "origin": "upnp" if upnp else "manual",
         "remote_host": str(m.get("RemoteHost") or "")[:45] or None,
     }
+
+
+_PORT = re.compile(r"Interface\[(\w+)\]")
+
+
+def hub_ports(hosts: list[dict], interfaces: list[dict]) -> list[dict]:
+    """LAN ports with their link state and the MACs of active hosts the Hub learned behind each.
+
+    The Hub only sees MACs through its bridge, so a port carrying many hosts has a switch or a
+    Deco behind it; ``InterfaceType`` is not trusted (phones behind a Deco say Ethernet).
+    """
+    by_port: dict[str, list[str]] = {}
+    for h in hosts:
+        m = _PORT.search(str(h.get("Layer1Interface") or ""))
+        mac = str(h.get("PhysAddress") or "").lower()
+        if m and mac and h.get("Active"):
+            by_port.setdefault(m.group(1), []).append(mac)
+    out = []
+    for i in interfaces:
+        alias = str(i.get("Alias") or "")
+        if str(i.get("Role") or "").upper() != "LAN" or not alias:
+            continue
+        stats = i.get("Stats") or {}
+        out.append(
+            {
+                "port": alias,
+                "up": str(i.get("Status") or "").upper() == "UP",
+                "bit_rate": _int(i.get("CurrentBitRate")) or None,
+                "cable": (i.get("Diagnostics") or {}).get("CableStatus"),
+                "bytes_sent": _int(stats.get("BytesSent")),
+                "bytes_received": _int(stats.get("BytesReceived")),
+                "macs": sorted(set(by_port.get(alias, []))),
+            }
+        )
+    return out
 
 
 def _unwrap(v: Any, key: str) -> Any:

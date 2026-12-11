@@ -144,6 +144,9 @@ class HubService:
         self.secrets = secrets
         self.client_factory = client_factory or (lambda host, pw: HubClient(host, pw))
         self.last: dict | None = None
+        # LAN ports with the MACs behind them: memory only, never stored or logged
+        self.ports: list[dict] | None = None
+        self._port_prev: dict[str, tuple[int, int | None, int | None]] = {}
         self.last_poll_ms: int | None = None
         self.last_ok_ms: int | None = None
         self.error: str | None = None
@@ -282,7 +285,30 @@ class HubService:
         states = [s for s in (_up(opt.get("status")), _up(ppp.get("status"))) if s is not None]
         snap["wan_up"] = all(states) if states else None
         await asyncio.to_thread(self._apply, snap, now)
+        await self._read_ports(now)
         return True
+
+    async def _read_ports(self, now: int) -> None:
+        """LAN ports and rates; a failure here never breaks the poll."""
+        try:
+            ports = await self._client.ports() if self._client else None
+        except HubError as exc:
+            log.warning("Hub ports read failed", extra={"error": str(exc)})
+            ports = None
+        if ports is None:
+            self.ports = None
+            return
+        for p in ports:
+            prev = self._port_prev.get(p["port"])
+            sent, recv = p["bytes_sent"], p["bytes_received"]
+            p["up_bps"] = p["down_bps"] = None
+            if prev and now > prev[0] and None not in (sent, recv, prev[1], prev[2]):
+                secs = (now - prev[0]) / 1000
+                if sent >= prev[1] and recv >= prev[2]:  # a counter reset gives no rate
+                    p["up_bps"] = round((sent - prev[1]) * 8 / secs)
+                    p["down_bps"] = round((recv - prev[2]) * 8 / secs)
+            self._port_prev[p["port"]] = (now, sent, recv)
+        self.ports = ports
 
     def _apply(self, snap: dict, now: int) -> None:
         prev, self.last = self.last, snap

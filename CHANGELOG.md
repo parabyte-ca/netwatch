@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.38.0] - 2026-12-11
+### Added
+- **The Home Hub's own ports on the map.** The Hub tile's details list each LAN port with its link
+  state, speed, how many active devices the Hub learned behind it and, once two reads are in, its
+  live rate. NetWatch also suggests, never moves: a device alone on a Hub port can be pinned to
+  the Hub in one click, and a port with several devices behind it offers an empty switch on the
+  Hub. Devices behind a busy port are never pinned for you, because Wi-Fi devices behind a Deco
+  look wired to the Hub. Read only, and the device addresses stay in memory (not stored or logged).
+
 ## [0.37.1] - 2026-12-07
 ### Fixed
 - **Zombie (defunct) processes piling up in the container.** NetWatch runs as PID 1 and never
