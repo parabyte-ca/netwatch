@@ -184,6 +184,15 @@ function Details({ n, pin, onPin, onClose, onChanged }: { n: MapNode; pin?: MapS
     ['Uptime', i.uptime_s != null && fmtDurationMs(i.uptime_s * 1000)],
     ['Fibre signal', i.rx_dbm != null && `${i.rx_dbm} dBm received${i.tx_dbm != null ? `, ${i.tx_dbm} dBm sent` : ''}`],
     ['Moved', n.volume && `${volumeText(n.volume)} in the ${windowLabel(n.volume.hours)}`],
+    ['Hub ports', Array.isArray(i.ports) && i.ports.length > 0 && (
+      <ul className="space-y-0.5">
+        {i.ports.map((p) => (
+          <li key={p.port}>
+            {p.port}: {p.up ? `${p.bit_rate ? (p.bit_rate >= 1000 ? `${p.bit_rate / 1000} Gbps` : `${p.bit_rate} Mbps`) : 'up'}, ${p.hosts} device${p.hosts === 1 ? '' : 's'}${p.down_bps != null ? `, ↓${fmtBps(p.down_bps)} ↑${fmtBps(p.up_bps)}` : ''}` : 'no link'}
+          </li>
+        ))}
+      </ul>
+    )],
     ['Internet', i.wan_up != null && (i.wan_up ? `up${i.wan_ip ? ` · ${i.wan_ip}` : ''}` : 'down')],
   ];
   return (
