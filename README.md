@@ -1,7 +1,7 @@
 # NetWatch
 > Self-hosted network diagnostics: find where and when connectivity fails, with evidence.
 
-![Version](https://img.shields.io/badge/version-0.37.1-blue)
+![Version](https://img.shields.io/badge/version-0.38.0-blue)
 
 ## Overview
 NetWatch continuously probes your gateway, mesh nodes, public anchors and chosen devices,
@@ -101,6 +101,8 @@ per group or device (internet off at night, YouTube off during homework). See th
   leaves from the side of a tile that faces the other tile, and follows as you drag; if you want it
   on a particular side, tap the tile and set **Links attach to** (Auto, Top, Bottom, Left or Right).
   Reset layout clears dragged positions and those choices.
+  The Home Hub tile lists the Hub's LAN ports (link, speed, devices behind, live rate) and hints at a
+  device plugged straight into the Hub or a switch behind a busy port; nothing is moved for you.
 - **Switches on the map:** an unmanaged switch cannot be seen on the network (no address, nothing
   it sends), so you draw it. **Add switch** above the map, give it a name and say what it plugs into
   (the Home Hub, a Deco, or another switch). Tap its tile to pin devices behind it, or open a
