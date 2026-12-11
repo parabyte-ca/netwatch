@@ -239,6 +239,31 @@ def test_hints_list_unclaimed_devices_and_decos_with_several_wired_devices():
     assert few["decos"] == []  # two wired devices fit the Deco's own ports
 
 
+def test_hub_port_hints_suggest_only_a_lone_device_or_an_empty_switch():
+    rows = [
+        row(1, "AdGuard", macs=["aa:00:00:00:00:01"]),
+        row(2, "Phone", macs=["aa:00:00:00:00:02"], deco_mac=DECO),
+        row(3, "Laptop", macs=["aa:00:00:00:00:03"]),
+    ]
+    ports = [
+        {"port": "PHY1", "up": True, "bit_rate": 1000, "macs": ["aa:00:00:00:00:01"]},
+        {
+            "port": "PHY5",
+            "up": True,
+            "bit_rate": 2500,
+            "macs": ["aa:00:00:00:00:02", "aa:00:00:00:00:03"],
+        },
+        {"port": "PHY2", "up": False, "bit_rate": 0, "macs": []},
+    ]
+    h = hints(rows, {DECO: {"name": "Office"}}, {}, ports, False)
+    assert [(d["port"], d["device"]["label"]) for d in h["hub_direct"]] == [("PHY1", "AdGuard")]
+    assert h["hub_uplink"] == {"port": "PHY5", "bit_rate": 2500, "host_count": 2}
+    # Already a switch on the Hub, or the device is pinned: quiet. Members are never listed.
+    assert hints(rows, {}, {}, ports, True)["hub_uplink"] is None
+    assert hints(rows, {}, {"dev:1": "hub"}, ports, True)["hub_direct"] == []
+    assert hints(rows, {}, {}, None, False)["hub_direct"] == []
+
+
 # ── the map ──────────────────────────────────────────────────────────────────
 
 

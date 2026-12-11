@@ -52,6 +52,50 @@ class FakeHub:
         ]
         self.dmz = {"Enable": False, "AdvancedDMZhost": ""}
         self.upnp = True
+        port = "Device/Ethernet/Interfaces/Interface[{}]"
+        self.hosts = [
+            {
+                "PhysAddress": "AA:00:00:00:00:01",
+                "Active": True,
+                "Layer1Interface": port.format("PHY1"),
+            },
+            {
+                "PhysAddress": "AA:00:00:00:00:02",
+                "Active": True,
+                "Layer1Interface": port.format("PHY5"),
+            },
+            {
+                "PhysAddress": "AA:00:00:00:00:03",
+                "Active": True,
+                "Layer1Interface": port.format("PHY5"),
+            },
+            {"PhysAddress": "AA:00:00:00:00:04", "Active": False, "Layer1Interface": ""},
+            {
+                "PhysAddress": "AA:00:00:00:00:05",
+                "Active": False,
+                "Layer1Interface": port.format("PHY5"),
+            },
+        ]
+        self.phy5_sent = 1000
+        self.interfaces = [
+            {
+                "Alias": "PHY1",
+                "Role": "LAN",
+                "Status": "UP",
+                "CurrentBitRate": 1000,
+                "Stats": {"BytesSent": "10", "BytesReceived": "20"},
+                "Diagnostics": {"CableStatus": "NORMAL"},
+            },
+            {"Alias": "PHY2", "Role": "LAN", "Status": "DORMANT", "CurrentBitRate": 0, "Stats": {}},
+            {
+                "Alias": "PHY5",
+                "Role": "LAN",
+                "Status": "UP",
+                "CurrentBitRate": 2500,
+                "Stats": {"BytesSent": "1000", "BytesReceived": "2000"},
+            },
+            {"Alias": "PHY6", "Role": "WAN", "Status": "DOWN", "Stats": {}},
+        ]
         self.writes: list[tuple[str, object]] = []
         self.write_error: str | None = None  # the Hub refuses every write with this description
         self.write_noop = False  # says yes but changes nothing
@@ -95,6 +139,8 @@ class FakeHub:
             ],
             "Device/WiFi/AccessPoints": [{"SSID": "home", "Security": {"KeyPassphrase": "s3cret"}}],
             "Device/NAT/PortMappings": self.mappings,
+            "Device/Hosts/Hosts": self.hosts,
+            "Device/Ethernet/Interfaces": self.interfaces,
             "Device/UPnP/Device": {"Device": {"Enable": self.upnp, "UPnPIGD": True}},
             "Device/Services/BellNetworkCfg/AdvancedDMZ": {"AdvancedDMZ": self.dmz},
         }
@@ -231,6 +277,37 @@ async def test_exposure_reads_forwards_upnp_and_dmz():
     fake.dmz = {"Enable": True, "AdvancedDMZhost": "192.168.2.50"}
     assert (await c.exposure())["dmz_host"] == "192.168.2.50"
     await c.aclose()
+
+
+async def test_ports_show_link_state_and_the_active_hosts_behind_each():
+    c = client_for(FakeHub())
+    ports = {p["port"]: p for p in await c.ports()}
+    assert set(ports) == {"PHY1", "PHY2", "PHY5"}  # the WAN row is not a LAN port
+    assert ports["PHY1"]["macs"] == ["aa:00:00:00:00:01"] and ports["PHY1"]["cable"] == "NORMAL"
+    assert ports["PHY5"]["up"] and ports["PHY5"]["bit_rate"] == 2500
+    assert ports["PHY5"]["macs"] == ["aa:00:00:00:00:02", "aa:00:00:00:00:03"]  # inactive ignored
+    assert not ports["PHY2"]["up"] and ports["PHY2"]["macs"] == []
+    await c.aclose()
+
+
+async def test_port_rates_come_from_counter_deltas_and_a_reset_gives_none(svc):
+    f, now = svc.fake, 2_000_000_000_000
+    await svc.poll(now)
+    p5 = {p["port"]: p for p in svc.ports}["PHY5"]
+    assert p5["up_bps"] is None  # first read has nothing to compare with
+    f.interfaces[2]["Stats"] = {"BytesSent": "7600", "BytesReceived": "2000"}
+    await svc.poll(now + 60_000)
+    p5 = {p["port"]: p for p in svc.ports}["PHY5"]
+    assert p5["up_bps"] == 880 and p5["down_bps"] == 0  # 6600 bytes in 60 s
+    f.interfaces[2]["Stats"] = {"BytesSent": "5", "BytesReceived": "5"}
+    await svc.poll(now + 120_000)
+    assert {p["port"]: p for p in svc.ports}["PHY5"]["up_bps"] is None
+
+
+async def test_a_failed_ports_read_never_breaks_the_poll(svc):
+    svc.fake.hosts = None
+    svc.fake.interfaces = None
+    assert await svc.poll(2_000_000_000_000)
 
 
 async def test_explore_hides_secrets():

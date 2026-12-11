@@ -208,7 +208,13 @@ class AssetStore:
 WIRED_HINT_MIN = 3  # a Deco with this many wired devices probably has a switch on a port
 
 
-def hints(rows: list[dict], decos: dict[str, dict], pins: dict[str, str]) -> dict:
+def hints(
+    rows: list[dict],
+    decos: dict[str, dict],
+    pins: dict[str, str],
+    hub_ports: list[dict] | None = None,
+    hub_switch: bool = False,
+) -> dict:
     """Where a switch probably is. Only suggestions: nothing is ever moved by itself.
 
     ``rows`` is the device listing (primary rows). ``unclaimed`` are online devices no Deco
@@ -248,4 +254,29 @@ def hints(rows: list[dict], decos: dict[str, dict], pins: dict[str, str]) -> dic
         if len(ds) >= WIRED_HINT_MIN
     ]
     wired.sort(key=lambda x: x["name"].lower())
-    return {"unclaimed": unclaimed, "decos": wired}
+    direct, uplink = hub_hints(online, hub_ports or [], hub_switch)
+    return {"unclaimed": unclaimed, "decos": wired, "hub_direct": direct, "hub_uplink": uplink}
+
+
+def hub_hints(online: list[dict], ports: list[dict], hub_switch: bool) -> tuple[list, dict | None]:
+    """What the Hub's own ports say. A device alone on a port is plugged into the Hub; a port with
+    several hosts has a switch or Deco behind it. Never pins by port: Wi-Fi clients behind a Deco
+    look wired to the Hub, so only the lone device, or a new empty switch, is ever suggested."""
+    by_mac = {m.lower(): d for d in online for m in d.get("macs") or []}
+    direct = []
+    for p in ports:
+        if not p.get("up") or len(p.get("macs") or []) != 1:
+            continue
+        d = by_mac.get(p["macs"][0])
+        if d and not (d.get("details") or {}).get("deco_mac"):
+            direct.append({"port": p["port"], "device": {"id": d["id"], "label": d["label"]}})
+    busy = [p for p in ports if p.get("up") and len(p.get("macs") or []) >= 2]
+    uplink = None
+    if busy and not hub_switch:
+        top = max(busy, key=lambda p: len(p["macs"]))
+        uplink = {
+            "port": top["port"],
+            "bit_rate": top.get("bit_rate"),
+            "host_count": len(top["macs"]),
+        }
+    return direct, uplink
