@@ -8,7 +8,7 @@ const file = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 describe('installable app files', () => {
   it('manifest has the icons, id and shortcuts an installed app needs', () => {
     const m = JSON.parse(file('public/manifest.webmanifest'));
-    expect(m).toMatchObject({ id: '/', display: 'standalone', scope: '/', start_url: '/' });
+    expect(m).toMatchObject({ id: '/', display: 'standalone', scope: '/', start_url: '/', display_override: ['standalone'] });
     expect(m.icons.some((i: { purpose?: string }) => i.purpose === 'maskable')).toBe(true);
     expect(m.icons.some((i: { type: string }) => i.type === 'image/svg+xml')).toBe(true);
     expect(m.shortcuts.map((s: { url: string }) => s.url)).toEqual(['/devices', '/map', '/dns', '/diagnosis']);

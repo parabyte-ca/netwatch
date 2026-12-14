@@ -13,6 +13,16 @@ export function isStandalone(): boolean {
   );
 }
 
+export type DisplayMode = 'standalone' | 'minimal-ui' | 'browser';
+
+/** What the browser decided for this window: a full screen app, an app with a small toolbar, or a tab. */
+export function displayMode(): DisplayMode {
+  const q = (m: string) => window.matchMedia?.(`(display-mode: ${m})`).matches;
+  if (q('standalone') || (navigator as Navigator & { standalone?: boolean }).standalone === true) return 'standalone';
+  if (q('minimal-ui') || q('fullscreen')) return 'minimal-ui';
+  return 'browser';
+}
+
 export function isIos(ua = navigator.userAgent, touch = navigator.maxTouchPoints): boolean {
   // iPadOS reports itself as a Mac; a Mac with a touch screen is an iPad.
   return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1);

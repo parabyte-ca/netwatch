@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { promptInstall, useInstallState } from './InstallButton';
+import { displayMode, promptInstall, useInstallState } from './InstallButton';
+
+const MODE_NOTE = {
+  standalone:
+    'This window runs as a full screen app. If the browser still draws a bar with the address at the top, it thinks the page is outside the app (check anything in front of NetWatch that redirects to another address).',
+  'minimal-ui':
+    'This window runs as an app with a small browser toolbar. Remove the home-screen icon and install again from this card to get the full screen app.',
+  browser: 'This is an ordinary browser tab. Open NetWatch from the home-screen icon (or install it) to get the full screen app.',
+} as const;
 
 /** Admin card: install NetWatch on this phone or computer, in its own window. */
 export function InstallCard() {
@@ -12,6 +20,7 @@ export function InstallCard() {
         Open NetWatch from your home screen or dock in its own window, without the browser bar. Pages and data always come
         from NetWatch; nothing private is kept on the device.
       </p>
+      <p className="mb-3 text-xs text-slate-500" data-testid="display-mode">{MODE_NOTE[displayMode()]}</p>
       {state === 'installed' && <p className="text-sm text-emerald-300">Installed on this device.</p>}
       {state === 'available' && (
         <div className="space-y-2">

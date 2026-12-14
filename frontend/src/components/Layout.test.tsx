@@ -36,27 +36,29 @@ describe('Layout installed-app chrome', () => {
 });
 
 describe('Layout header on a phone', () => {
-  it('stays at the top while the page scrolls, and is in flow on desktop', async () => {
+  it('is a slim strip that scrolls away, and the desktop header keeps its background', async () => {
     renderLayout();
     const header = (await screen.findByRole('banner')) as HTMLElement;
     const cls = header.className.split(' ');
-    expect(cls).toEqual(expect.arrayContaining(['sticky', 'top-0', 'z-30', 'lg:static']));
-    expect(cls).toContain('bg-slate-900'); // opaque: page content must not show through
-    expect(cls).not.toContain('bg-slate-900/60');
+    expect(cls).not.toContain('sticky'); // the tab bar is the fixed chrome on a phone
+    expect(cls).toContain('bg-slate-900');
+    expect(cls).toContain('lg:bg-slate-900/60');
     expect(cls).toContain('print:hidden');
+    expect(screen.queryByRole('button', { name: 'Open menu' })).not.toBeInTheDocument(); // More does it
   });
 
-  it('keeps the open menu inside the screen, scrolling on its own when it is too tall', async () => {
+  it('opens the menu from More as a sheet over the page, above the tab bar, scrolling on its own', async () => {
     renderLayout();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open menu' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'More sections' }));
     const menu = document.getElementById('mobile-menu')!;
-    // A panel over the page (not in flow): opening it must not resize the header and shift the page.
-    expect(menu.className).toEqual(expect.stringContaining('absolute inset-x-0 top-full'));
-    expect(menu.className).toContain('bg-slate-900');
-    expect(menu.className).toContain('max-h-[calc(100dvh-4rem-var(--tabbar-h))]');
+    expect(menu.className).toEqual(expect.stringContaining('fixed inset-x-0 top-0'));
+    expect(menu.className).toContain('max-h-[calc(100dvh-var(--tabbar-h))]');
     expect(menu.className).toContain('overflow-y-auto');
     expect(menu.className).toContain('overscroll-contain');
-    expect(menu.closest('header')).not.toBeNull(); // the menu travels with the stuck header
+    expect(menu.className).toContain('lg:hidden');
+    expect(menu.closest('header')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'More sections' }));
+    expect(document.getElementById('mobile-menu')).toBeNull();
   });
 });
 

@@ -6,6 +6,9 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": [
+    "standalone"
+  ],
   "background_color": "#020617",
   "theme_color": "#0f172a",
   "lang": "en-CA",
@@ -84,5 +87,6 @@
         }
       ]
     }
-  ]
+  ],
+  "prefer_related_applications": false
 }
