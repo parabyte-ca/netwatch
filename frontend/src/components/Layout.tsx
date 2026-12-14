@@ -64,13 +64,13 @@ export function Layout() {
     <div className="min-h-screen">
       <UpdateBar summary={upd} offline={!!updError} />
       <OfflineBanner hidden={busy || !!readPending()} />
-      {/* On a phone the header stays at the top while the page scrolls (opaque, so content does not
-          show through; below the Ask tray, dialogs and the update bar). Desktop keeps it in flow. The open
-          menu is a panel over the page, so opening it never moves the page. */}
+      {/* On a phone the header is a slim strip (logo and the update badge) that scrolls away with the
+          page: the tab bar below holds the navigation, and More opens the full menu as a sheet over
+          the page. Desktop keeps the full header. */}
       <header
-        className="sticky top-0 z-30 border-b border-slate-800 bg-slate-900 lg:static lg:bg-slate-900/60 pt-[env(safe-area-inset-top)] print:hidden"
+        className="border-b border-slate-800 bg-slate-900 pt-[env(safe-area-inset-top)] lg:bg-slate-900/60 print:hidden"
       >
-        <div className="mx-auto flex max-w-7xl items-center gap-x-6 px-4 py-3">
+        <div className="mx-auto flex max-w-7xl items-center gap-x-6 px-4 py-2 lg:py-3">
           <Link to="/" className="flex shrink-0 items-center gap-2">
             <img src="/favicon.svg" alt="" className="h-6 w-6" />
             <span className="font-semibold tracking-tight text-white">NetWatch</span>
@@ -91,45 +91,31 @@ export function Layout() {
               Sign out
             </button>
           </div>
-          <div className="ml-auto flex items-center gap-3 lg:hidden">
-            {badge}
-            <button
-              type="button"
-              onClick={() => setOpen((o) => !o)}
-              aria-expanded={open}
-              aria-controls="mobile-menu"
-              aria-label={open ? 'Close menu' : 'Open menu'}
-              className="rounded-md p-2 text-slate-300 hover:bg-slate-800"
-            >
-              <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
-                {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
-              </svg>
-            </button>
+          <div className="ml-auto flex items-center gap-3 lg:hidden">{badge}</div>
+        </div>
+      </header>
+      {open && (
+        <div id="mobile-menu" aria-label="Menu" className="fixed inset-x-0 top-0 z-30 max-h-[calc(100dvh-var(--tabbar-h))] overflow-y-auto overscroll-contain border-b border-slate-800 bg-slate-900 px-4 pb-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] shadow-xl lg:hidden">
+          <nav className="grid gap-1" aria-label="Main">
+            {NAV.map((n) => (
+              <NavLink key={n.to} to={n.to} end={n.end} className={mobileLink}>
+                {n.label}
+              </NavLink>
+            ))}
+            <InstallButton className="block w-full rounded-md px-3 py-2.5 text-left text-base text-sky-400 hover:bg-slate-800/60" />
+          </nav>
+          <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3 text-sm text-slate-400">
+            <span className="truncate">{status}</span>
+            <span className="flex shrink-0 items-center gap-4">
+              <span>{username}</span>
+              <button onClick={() => void logout()} className="text-slate-300 hover:text-white">
+                Sign out
+              </button>
+            </span>
           </div>
         </div>
-        {open && (
-          <div id="mobile-menu" className="absolute inset-x-0 top-full max-h-[calc(100dvh-4rem-var(--tabbar-h))] overflow-y-auto overscroll-contain border-b border-t border-slate-800 bg-slate-900 px-4 pb-4 pt-2 shadow-xl lg:hidden">
-            <nav className="grid gap-1" aria-label="Main">
-              {NAV.map((n) => (
-                <NavLink key={n.to} to={n.to} end={n.end} className={mobileLink}>
-                  {n.label}
-                </NavLink>
-              ))}
-              <InstallButton className="block w-full rounded-md px-3 py-2.5 text-left text-base text-sky-400 hover:bg-slate-800/60" />
-            </nav>
-            <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-3 text-sm text-slate-400">
-              <span className="truncate">{status}</span>
-              <span className="flex shrink-0 items-center gap-4">
-                <span>{username}</span>
-                <button onClick={() => void logout()} className="text-slate-300 hover:text-white">
-                  Sign out
-                </button>
-              </span>
-            </div>
-          </div>
-        )}
-      </header>
-      <main className="mx-auto max-w-7xl px-4 pb-[calc(1.5rem+var(--tabbar-h))] pt-6">
+      )}
+      <main className="mx-auto max-w-7xl px-4 pb-[calc(1.5rem+var(--tabbar-h))] pt-4 lg:pt-6">
         <ErrorBoundary key={location.pathname}>
           <Outlet />
         </ErrorBoundary>

@@ -8,6 +8,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe('InstallCard window mode', () => {
+  const stub = (matching: string) =>
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes(matching), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([
+    ['standalone', /full screen app\. If the browser still draws/],
+    ['minimal-ui', /small browser toolbar/],
+    ['none', /ordinary browser tab/],
+  ])('says what the window runs as: %s', (mode, text) => {
+    stub(mode);
+    render(<InstallCard />);
+    expect(screen.getByTestId('display-mode')).toHaveTextContent(text);
+  });
+});
+
 describe('InstallCard', () => {
   it('explains how to install when the browser offers nothing', () => {
     render(<InstallCard />);

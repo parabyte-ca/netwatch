@@ -54,11 +54,9 @@
   main {
     overflow-wrap: break-word;
   }
-  /* The header is stuck to the top on phones: keep scrolled-to things from landing under it. */
-  @media (max-width: 1023.98px) {
-    html {
-      scroll-padding-top: calc(4rem + env(safe-area-inset-top));
-    }
+  /* Keep scrolled-to things clear of the top edge and the notch. */
+  html {
+    scroll-padding-top: calc(1rem + env(safe-area-inset-top));
   }
   /* Tables scroll sideways in their own box instead of breaking words and addresses. */
   table {
