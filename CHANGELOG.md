@@ -4,6 +4,13 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.38.1] - 2026-12-14
+### Changed
+- **The DNS page opens quickly.** The page's data is kept for 45 seconds and refreshed in the
+  background, and the 24 hour view is prepared after each AdGuard Home read, so opening or
+  refreshing the page no longer waits on the database. The answer carries a `Server-Timing`
+  header (database time, total, cache hit, stale or miss) for the browser's Network tab.
+
 ## [0.38.0] - 2026-12-11
 ### Added
 - **The Home Hub's own ports on the map.** The Hub tile's details list each LAN port with its link

@@ -298,8 +298,18 @@ async def exposure(request: Request) -> dict:
 
 
 @router.get("/adguard")
-async def adguard_summary(request: Request, hours: int = Query(24, ge=1, le=168)) -> dict:
-    return await asyncio.to_thread(request.app.state.adguard.summary, hours)
+async def adguard_summary(
+    request: Request, response: Response, hours: int = Query(24, ge=1, le=168)
+) -> dict:
+    svc = request.app.state.adguard
+    t0 = time.monotonic()
+    out = await asyncio.to_thread(svc.summary, hours)
+    t = svc.summary_timing
+    response.headers["Server-Timing"] = (
+        f"db;dur={float(t.get('total') or 0) * 1000:.0f}, "
+        f"total;dur={(time.monotonic() - t0) * 1000:.0f}, cache;desc={t.get('cache', 'miss')}"
+    )
+    return out
 
 
 @router.post("/exposure/scan", status_code=status.HTTP_202_ACCEPTED)

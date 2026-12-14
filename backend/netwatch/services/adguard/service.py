@@ -12,6 +12,7 @@ import contextlib
 import json
 import logging
 import statistics
+import threading
 import time
 from collections import Counter, deque
 from collections.abc import Callable
@@ -37,6 +38,8 @@ PASSWORD_KEY = "adguard_password"  # noqa: S105 - the kv key, not a password
 CURSOR_KEY = "adguard_cursor"
 CLIENTS_KEY = "adguard_clients"
 POLL_S = 60
+SUMMARY_FRESH_S = 45  # the DNS page asks every 60 s; storage can be slow
+SUMMARY_STALE_S = 600
 MAX_LOGIN_FAILURES = 3
 UNREACHABLE_AFTER = 3  # failed polls in a row before "unreachable" opens
 # Per-device rate alerts: the last 60 minutes against the device's hours over the last 7 days.
@@ -223,6 +226,10 @@ class AdGuardService:
         self.inventory = inventory  # discovery Inventory; AdGuard clients and leases feed it
         self.dhcp: dict | None = None  # {available, enabled, leases} from the last read
         self.actions = None  # AdGuardActions, set in main.py
+        self._summaries: dict[int, tuple[float, dict]] = {}  # hours → (made_at, summary)
+        self._summary_busy: set[int] = set()
+        self._summary_lock = threading.Lock()
+        self.summary_timing: dict[str, float | str] = {}
         self._polls = 0
         self._recent: deque[tuple[int, dict[int, tuple[int, int]]]] = deque()  # per poll
         self._baseline: dict[int, tuple[float, float, int]] = {}  # median q, usual share, hours
@@ -286,6 +293,7 @@ class AdGuardService:
         password: str | None,
     ) -> None:
         host, username = host.strip(), username.strip()
+        self._summaries.clear()
         old = self.config()
         if (host, port, https) != (old["host"], old["port"], old["https"]) and not password:
             # The password only ever goes to the address it was saved for.
@@ -310,6 +318,7 @@ class AdGuardService:
         self._task = asyncio.create_task(self._loop(), name="netwatch-adguard")
 
     def set_polling(self, enabled: bool) -> None:
+        self._summaries.clear()
         """Turn polling on or off without touching the address or the password."""
         c = self.store.kv_get(CONFIG_KEY, {}) or {}
         self.store.kv_set(CONFIG_KEY, {**c, "enabled": bool(enabled)})
@@ -410,6 +419,7 @@ class AdGuardService:
             await asyncio.to_thread(self._feed_inventory, now, known, dhcp)
         if self.accumulator is not None:
             await asyncio.to_thread(self._record_clients, now, entries, known)
+        await asyncio.to_thread(self.warm_summary)
         return True
 
     def _since(self, now: int) -> datetime:
@@ -848,6 +858,45 @@ class AdGuardService:
     # ── DNS page ────────────────────────────────────────────────────────────
 
     def summary(self, hours: int) -> dict:
+        """Cached DNS page data: fresh for 45 s, then served stale while one thread refreshes."""
+        now = time.monotonic()
+        with self._summary_lock:
+            hit = self._summaries.get(hours)
+            age = now - hit[0] if hit else None
+            if hit and age is not None and age < SUMMARY_FRESH_S:
+                self.summary_timing = {"cache": "hit", "total": 0.0}
+                return hit[1]
+            if hit and age is not None and age < SUMMARY_STALE_S:
+                if hours not in self._summary_busy:
+                    self._summary_busy.add(hours)
+                    worker = threading.Thread(
+                        target=self._refresh_summary, args=(hours,), daemon=True
+                    )
+                    worker.start()
+                self.summary_timing = {"cache": "stale", "total": 0.0}
+                return hit[1]
+        return self._refresh_summary(hours, "miss")
+
+    def _refresh_summary(self, hours: int, how: str = "refresh") -> dict:
+        t0 = time.monotonic()
+        try:
+            out = self._summary(hours)
+        finally:
+            with self._summary_lock:
+                self._summary_busy.discard(hours)
+        with self._summary_lock:
+            self._summaries[hours] = (time.monotonic(), out)
+        self.summary_timing = {"cache": how, "total": round(time.monotonic() - t0, 3)}
+        return out
+
+    def warm_summary(self) -> None:
+        """Refresh the 24 h view when it is stale, so the first page open is already cached."""
+        hit = self._summaries.get(24)
+        if hit is None or time.monotonic() - hit[0] >= SUMMARY_FRESH_S:
+            with contextlib.suppress(Exception):
+                self._refresh_summary(24)
+
+    def _summary(self, hours: int) -> dict:
         """Series, block rate, per-upstream health and top clients for the DNS page."""
         end = int(time.time() * 1000)
         rows = self.adguard_store.history(end - hours * 3_600_000, end + 1)

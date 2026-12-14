@@ -695,6 +695,7 @@ def test_dns_page_summary(client):
     assert r["upstreams"] and r["upstreams"][0]["queries"] == 7
     assert r["top_clients"][0]["client"] == "192.168.1.50"
     assert r["top_clients"][0]["queries"] == 10
+    assert "cache;desc=" in client.get("/api/adguard?hours=6").headers["server-timing"]
     assert client.get("/api/adguard?hours=0").status_code == 422
     assert PASSWORD not in json.dumps(r)
 
@@ -2128,3 +2129,34 @@ def test_the_hidden_youtube_domains_are_not_in_the_api_allow_lists(client):
     prof = client.get("/api/adguard/actions/profiles").json()
     assert prof["allow"] == {}
     assert next(c for c in prof["managed"] if c["key"] == f"device:{phone}")["allow"] == []
+
+
+def test_summary_is_cached_and_serves_stale(monkeypatch):
+    from netwatch.services.adguard import service as mod
+
+    svc = object.__new__(mod.AdGuardService)
+    import threading
+
+    svc._summaries, svc._summary_busy = {}, set()
+    svc._summary_lock = threading.Lock()
+    svc.summary_timing = {}
+    calls = []
+    svc._summary = lambda h: calls.append(h) or {"n": len(calls)}
+    assert svc.summary(24) == {"n": 1} and svc.summary_timing["cache"] == "miss"
+    assert svc.summary(24) == {"n": 1} and svc.summary_timing["cache"] == "hit"
+    assert svc.summary(6) == {"n": 2}
+    made, out = svc._summaries[24]
+    svc._summaries[24] = (made - 100, out)  # stale
+    assert svc.summary(24) == {"n": 1} and svc.summary_timing["cache"] == "stale"
+    for _ in range(100):
+        if svc._summaries[24][1] == {"n": 3}:
+            break
+        time.sleep(0.02)
+    assert svc._summaries[24][1] == {"n": 3} and not svc._summary_busy
+    svc._summaries.clear()
+    svc._summary = lambda h: (_ for _ in ()).throw(RuntimeError("x"))
+    import pytest
+
+    with pytest.raises(RuntimeError):
+        svc.summary(24)
+    assert not svc._summary_busy
