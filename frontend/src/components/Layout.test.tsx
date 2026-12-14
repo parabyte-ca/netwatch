@@ -26,6 +26,15 @@ function renderLayout() {
 }
 
 // jsdom has no layout, so these guard the classes; the scrolling itself is checked in a browser.
+describe('Layout installed-app chrome', () => {
+  it('pads the header for the notch and shows the phone tab bar', async () => {
+    renderLayout();
+    const header = (await screen.findByRole('banner')) as HTMLElement;
+    expect(header.className).toContain('pt-[env(safe-area-inset-top)]');
+    expect(screen.getByRole('navigation', { name: 'Sections' })).toBeInTheDocument();
+  });
+});
+
 describe('Layout header on a phone', () => {
   it('stays at the top while the page scrolls, and is in flow on desktop', async () => {
     renderLayout();
@@ -44,9 +53,17 @@ describe('Layout header on a phone', () => {
     // A panel over the page (not in flow): opening it must not resize the header and shift the page.
     expect(menu.className).toEqual(expect.stringContaining('absolute inset-x-0 top-full'));
     expect(menu.className).toContain('bg-slate-900');
-    expect(menu.className).toContain('max-h-[calc(100dvh-4rem)]');
+    expect(menu.className).toContain('max-h-[calc(100dvh-4rem-var(--tabbar-h))]');
     expect(menu.className).toContain('overflow-y-auto');
     expect(menu.className).toContain('overscroll-contain');
     expect(menu.closest('header')).not.toBeNull(); // the menu travels with the stuck header
+  });
+});
+
+describe('Layout page end on a phone', () => {
+  it('leaves room under the content for the tab bar', async () => {
+    renderLayout();
+    const main = (await screen.findByRole('main')) as HTMLElement;
+    expect(main.className).toContain('pb-[calc(1.5rem+var(--tabbar-h))]');
   });
 });
