@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.39.1] - 2026-12-14
+### Changed
+- **More room on a phone.** The header is now a slim strip (logo and the update badge) that
+  scrolls away with the page; the bottom tab bar holds the navigation and More opens the full
+  menu as a sheet. The Admin "Install the app" card says how this window is running (full screen
+  app, small toolbar or browser tab) and what to do if the browser still draws its own address
+  bar above NetWatch. The manifest asks for a full screen window explicitly.
+
 ## [0.39.0] - 2026-12-14
 ### Added
 - **The installed app feels like an app on a phone.** A bottom tab bar (Overview, Devices, Map,
