@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.39.0] - 2026-12-14
+### Added
+- **The installed app feels like an app on a phone.** A bottom tab bar (Overview, Devices, Map,
+  DNS and More, which opens the full menu), the header and bar clear the notch and the home
+  indicator, no pull-to-refresh bounce, no grey tap flash, and form fields are 16 px so an iPhone
+  does not zoom in. Long-pressing the home-screen icon offers Devices, Network map, DNS and
+  Diagnosis. There is an "Install the app" card on the Admin page.
+### Changed
+- The service worker's caches are named after the app version, so each release replaces the
+  previous one. The iPhone status bar is solid black and the home-screen icon is a proper 180 px
+  image. Remove and re-add the home-screen icon to pick up the new icon and shortcuts.
+
 ## [0.38.1] - 2026-12-14
 ### Changed
 - **The DNS page opens quickly.** The page's data is kept for 45 seconds and refreshed in the

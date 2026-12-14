@@ -1,7 +1,7 @@
 # NetWatch
 > Self-hosted network diagnostics: find where and when connectivity fails, with evidence.
 
-![Version](https://img.shields.io/badge/version-0.38.1-blue)
+![Version](https://img.shields.io/badge/version-0.39.0-blue)
 
 ## Overview
 NetWatch continuously probes your gateway, mesh nodes, public anchors and chosen devices,
@@ -261,7 +261,10 @@ per group or device (internet off at night, YouTube off during homework). See th
 - **Install as an app** on a phone, tablet or computer: **Install app** in the menu (Chrome, Edge,
   Android), or Share, then **Add to Home Screen** in Safari on iPhone and iPad. It opens full screen
   with its own icon; with no connection it says so and reconnects by itself. Only the page itself
-  is kept on the device, never your network data. Needs HTTPS (or `localhost`).
+  is kept on the device, never your network data. Needs HTTPS (or `localhost`). On a phone the
+  installed app has a bottom tab bar (Overview, Devices, Map, DNS, More), clears the notch and home
+  indicator, and long-pressing its icon offers Devices, Network map, DNS and Diagnosis. The Admin
+  page has an **Install the app** card.
 - **Automatic updates:** bug-fix (patch) releases install automatically in a nightly
   maintenance window (03:30 by default); feature and major releases wait for you to press
   Install. Configurable: off, notify only, patch, or patch + minor.
