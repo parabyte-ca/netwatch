@@ -5,6 +5,42 @@
 /* Nothing may be wider than a phone screen: form controls never outgrow their container, and long
    unbroken text (MAC and IPv6 addresses, URLs, setting names) wraps instead of pushing the page. */
 @layer base {
+  :root {
+    /* Height of the phone tab bar (BottomNav): keeps content and floating buttons clear of it. */
+    --tabbar-h: 0px;
+  }
+  @media (max-width: 1023.98px) {
+    :root {
+      --tabbar-h: calc(3.75rem + env(safe-area-inset-bottom));
+    }
+  }
+  /* Installed-app feel: no pull-to-refresh bounce, no grey tap flash, no double-tap zoom delay. */
+  body {
+    overscroll-behavior-y: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+  /* Fields wherever the pointer is a finger: 16 px so iPhones do not zoom in on focus, and a
+     comfortable height to tap. */
+  @media (pointer: coarse) {
+    select,
+    textarea,
+    input:not([type='checkbox']):not([type='radio']) {
+      font-size: 16px;
+    }
+    select,
+    input:not([type='checkbox']):not([type='radio']) {
+      min-height: 2.5rem;
+    }
+  }
   select,
   input,
   textarea,
@@ -21,7 +57,7 @@
   /* The header is stuck to the top on phones: keep scrolled-to things from landing under it. */
   @media (max-width: 1023.98px) {
     html {
-      scroll-padding-top: 4rem;
+      scroll-padding-top: calc(4rem + env(safe-area-inset-top));
     }
   }
   /* Tables scroll sideways in their own box instead of breaking words and addresses. */

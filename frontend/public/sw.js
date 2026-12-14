@@ -1,6 +1,7 @@
 // NetWatch service worker: lets the app be installed and opens its shell without a connection.
 // It never stores API answers (/api/), so nothing private or stale is kept on the phone.
-const VERSION = 'v1';
+// Replaced with the app version when the app is built (vite.config.ts), so a release swaps the caches.
+const VERSION = '__VERSION__';
 const SHELL = `netwatch-shell-${VERSION}`;
 const ASSETS = `netwatch-assets-${VERSION}`;
 // Small files the page shell shows (logo) or the browser asks for (manifest, icons).
