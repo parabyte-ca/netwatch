@@ -154,7 +154,7 @@ export function AskPanel() {
         inert={open}
         aria-hidden={open}
         tabIndex={open ? -1 : 0}
-        className={`fixed bottom-4 right-4 z-40 rounded-full bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg transition-[opacity,transform] duration-200 hover:bg-sky-500 motion-reduce:transition-none ${open ? 'pointer-events-none scale-90 opacity-0' : 'scale-100 opacity-100'}`}
+        className={`fixed bottom-[calc(var(--tabbar-h)+1rem)] right-4 z-40 rounded-full lg:bottom-4 bg-sky-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg transition-[opacity,transform] duration-200 hover:bg-sky-500 motion-reduce:transition-none ${open ? 'pointer-events-none scale-90 opacity-0' : 'scale-100 opacity-100'}`}
       >
         Ask NetWatch
       </button>
@@ -163,7 +163,7 @@ export function AskPanel() {
         aria-label="Ask NetWatch"
         inert={!open}
         aria-hidden={!open}
-        className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col rounded-t-xl bg-slate-900 shadow-2xl ring-1 ring-slate-700 transition-[transform,visibility] duration-300 ease-out motion-reduce:transition-none sm:inset-x-auto sm:bottom-4 sm:right-4 sm:h-[36rem] sm:w-[26rem] sm:rounded-xl ${open ? 'visible translate-y-0' : 'invisible translate-y-[calc(100%+2rem)]'}`}
+        className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] pb-[env(safe-area-inset-bottom)] flex-col rounded-t-xl bg-slate-900 shadow-2xl ring-1 ring-slate-700 transition-[transform,visibility] duration-300 ease-out motion-reduce:transition-none sm:inset-x-auto sm:bottom-4 sm:right-4 sm:h-[36rem] sm:w-[26rem] sm:rounded-xl ${open ? 'visible translate-y-0' : 'invisible translate-y-[calc(100%+2rem)]'}`}
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2">
           <h2 className="text-sm font-semibold text-white">Ask NetWatch</h2>

@@ -49,6 +49,37 @@ export function resetInstallPrompt(): void {
   notify();
 }
 
+export type InstallState = 'installed' | 'available' | 'ios' | 'unsupported';
+
+/** Where installing stands right now, redrawn when the browser's offer arrives or the app is installed. */
+export function useInstallState(): InstallState {
+  const [, rerender] = useState(0);
+  useEffect(() => {
+    listenForInstallPrompt();
+    const f = () => rerender((n) => n + 1);
+    subscribers.add(f);
+    return () => {
+      subscribers.delete(f);
+    };
+  }, []);
+  if (installedNow || isStandalone()) return 'installed';
+  if (offer) return 'available';
+  if (isIos() && window.isSecureContext) return 'ios';
+  return 'unsupported';
+}
+
+/** Shows the browser's install dialog; true when it was accepted. */
+export async function promptInstall(): Promise<boolean> {
+  if (!offer) return false;
+  const current = offer;
+  offer = null; // a prompt can only be shown once
+  await current.prompt();
+  const { outcome } = await current.userChoice;
+  if (outcome === 'accepted') installedNow = true;
+  notify();
+  return outcome === 'accepted';
+}
+
 /** "Install app" next to Sign out: hidden when installed or when the browser can't install. */
 export function InstallButton({ className = '' }: { className?: string }) {
   const [, rerender] = useState(0);

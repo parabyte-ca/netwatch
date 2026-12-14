@@ -4,6 +4,7 @@ import { ConfirmDialog, type Confirm } from '../components/ConfirmDialog';
 import { DecoDailyRestart } from '../components/DecoDailyRestart';
 import { HubBrowser } from '../components/HubBrowser';
 import { HubSettings } from '../components/HubSettings';
+import { InstallCard } from '../components/InstallCard';
 import { restartConfirm, restartNote } from '../components/DecoRestart';
 import { api, type AdGuardStatus, type AssistantStatus, type DecoStatus, type DecoTestResult, type HubStatus, type SettingField, type SettingsResponse } from '../lib/api';
 import { fmtAgo, fmtBytes, fmtDurationMs, fmtTime } from '../lib/format';
@@ -836,6 +837,7 @@ export function Admin() {
       <AdGuardCard />
       <DecoCard />
       <AssistantCard />
+      <InstallCard />
       <SessionsCard />
       <BackupsCard onRestart={() => void waitForRestart(setNote)} />
       <SecurityLogCard />
