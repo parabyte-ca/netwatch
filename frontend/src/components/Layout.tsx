@@ -94,8 +94,15 @@ export function Layout() {
           <div className="ml-auto flex items-center gap-3 lg:hidden">{badge}</div>
         </div>
       </header>
-      {open && (
-        <div id="mobile-menu" aria-label="Menu" className="fixed inset-x-0 top-0 z-30 max-h-[calc(100dvh-var(--tabbar-h))] overflow-y-auto overscroll-contain border-b border-slate-800 bg-slate-900 px-4 pb-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] shadow-xl lg:hidden">
+      {/* Always mounted so it can slide: it sits above the screen when closed (and is out of reach of
+          focus and screen readers), and slides down over the page when More is tapped. */}
+      <div
+        id="mobile-menu"
+        aria-label="Menu"
+        inert={!open}
+        aria-hidden={!open}
+        className={`fixed inset-x-0 top-0 z-30 max-h-[calc(100dvh-var(--tabbar-h))] overflow-y-auto overscroll-contain border-b border-slate-800 bg-slate-900 px-4 pb-4 pt-[calc(env(safe-area-inset-top)+0.5rem)] shadow-xl transition-[transform,visibility] duration-300 ease-out motion-reduce:transition-none lg:hidden ${open ? 'visible translate-y-0' : 'invisible -translate-y-full'}`}
+      >
           <nav className="grid gap-1" aria-label="Main">
             {NAV.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.end} className={mobileLink}>
@@ -113,8 +120,7 @@ export function Layout() {
               </button>
             </span>
           </div>
-        </div>
-      )}
+      </div>
       <main className="mx-auto max-w-7xl px-4 pb-[calc(1.5rem+var(--tabbar-h))] pt-4 lg:pt-6">
         <ErrorBoundary key={location.pathname}>
           <Outlet />
