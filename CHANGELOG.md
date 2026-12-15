@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.39.2] - 2026-12-15
+### Changed
+- **The phone menu slides in.** Tapping More now slides the menu down from the top and back up
+  again instead of popping in. It stays out of reach of the keyboard and screen readers while
+  closed, and there is no animation when reduced motion is on.
+
 ## [0.39.1] - 2026-12-14
 ### Changed
 - **More room on a phone.** The header is now a slim strip (logo and the update badge) that

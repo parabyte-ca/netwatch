@@ -47,10 +47,22 @@ describe('Layout header on a phone', () => {
     expect(screen.queryByRole('button', { name: 'Open menu' })).not.toBeInTheDocument(); // More does it
   });
 
-  it('opens the menu from More as a sheet over the page, above the tab bar, scrolling on its own', async () => {
+  it('slides the menu in from the top when More is tapped and out again, never popping in', async () => {
     renderLayout();
-    fireEvent.click(await screen.findByRole('button', { name: 'More sections' }));
+    await screen.findByRole('banner');
     const menu = document.getElementById('mobile-menu')!;
+    // Closed: above the screen, unreachable by keyboard and screen readers, but still mounted so it can slide.
+    expect(menu.className).toContain('-translate-y-full');
+    expect(menu.className).toContain('invisible');
+    expect(menu.hasAttribute('inert')).toBe(true);
+    expect(menu).toHaveAttribute('aria-hidden', 'true');
+    expect(menu.className).toContain('transition-[transform,visibility]');
+    expect(menu.className).toContain('motion-reduce:transition-none');
+    fireEvent.click(screen.getByRole('button', { name: 'More sections' }));
+    expect(menu.className).toContain('translate-y-0');
+    expect(menu.className).not.toContain('-translate-y-full');
+    expect(menu.hasAttribute('inert')).toBe(false);
+    expect(menu).toHaveAttribute('aria-hidden', 'false');
     expect(menu.className).toEqual(expect.stringContaining('fixed inset-x-0 top-0'));
     expect(menu.className).toContain('max-h-[calc(100dvh-var(--tabbar-h))]');
     expect(menu.className).toContain('overflow-y-auto');
@@ -58,7 +70,8 @@ describe('Layout header on a phone', () => {
     expect(menu.className).toContain('lg:hidden');
     expect(menu.closest('header')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'More sections' }));
-    expect(document.getElementById('mobile-menu')).toBeNull();
+    expect(menu.className).toContain('-translate-y-full');
+    expect(menu.hasAttribute('inert')).toBe(true);
   });
 });
 
