@@ -178,6 +178,12 @@ def _write(self, path: str, body: dict) -> httpx.Response:
             return httpx.Response(400, text="invalid static lease\n")
         if any(x["mac"] == body["mac"] or x["ip"] == body["ip"] for x in statics):
             return httpx.Response(400, text="static lease already exists\n")
+        taken = [*statics, *(self.dhcp.get("leases") or [])]
+        if body["hostname"] and any(
+            x.get("hostname") == body["hostname"] and x["mac"] != body["mac"] for x in taken
+        ):
+            msg = "dhcpv4: adding static lease: hostname: duplicated value\n"
+            return httpx.Response(400, text=msg)
         statics.append(dict(body))
         return httpx.Response(200)
     if path == "/control/dhcp/remove_static_lease":
@@ -1117,13 +1123,27 @@ async def test_reserve_checks_the_address(acts, svc):
     # Its own current address is fine; the name is cleaned for AdGuard Home.
     r = await acts.reserve("AA-BB-CC-00-00-50", "192.168.2.150", "Sam's Pixel 9!", "admin")
     assert r == {"mac": "aa:bb:cc:00:00:50", "ip": "192.168.2.150", "hostname": "sam-s-pixel-9",
-                 "changed_from": None, "private_mac": True, "by": "admin"}  # fmt: skip
+                 "hostname_dropped": False, "changed_from": None,
+                 "private_mac": True, "by": "admin"}  # fmt: skip
     assert {"mac": "aa:bb:cc:00:00:50", "ip": "192.168.2.150", "hostname": "sam-s-pixel-9"} in (
         f.dhcp["static_leases"]
     )
     assert acts.reserved_by_netwatch() == ["aa:bb:cc:00:00:50"]
     with pytest.raises(ActionError, match=r"already reserved at 192\.168\.2\.150"):
         await acts.reserve("aa:bb:cc:00:00:50", "192.168.2.150", "sam-s-pixel-9", "admin")
+
+
+async def test_reserve_drops_a_name_another_lease_already_holds(acts, svc):
+    f = svc.fake
+    dhcp_on(f)
+    # tv (aa:bb:cc:00:00:60) already holds the name "tv", as vpnbox's other adapter would.
+    r = await acts.reserve("aa:bb:cc:00:00:99", "192.168.2.99", "tv", "admin")
+    assert r["hostname"] is None and r["hostname_dropped"] is True
+    assert {"mac": "aa:bb:cc:00:00:99", "ip": "192.168.2.99", "hostname": ""} in (
+        f.dhcp["static_leases"]
+    )
+    r = await acts.reserve("aa:bb:cc:00:00:98", "192.168.2.98", "free-name", "admin")
+    assert r["hostname"] == "free-name" and r["hostname_dropped"] is False
 
 
 async def test_change_puts_the_old_reservation_back_when_adguard_refuses(acts, svc):

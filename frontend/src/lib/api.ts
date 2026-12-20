@@ -870,6 +870,7 @@ export interface Reservation {
   mac: string;
   ip: string;
   hostname: string | null;
+  hostname_dropped?: boolean;
   changed_from: string | null;
   private_mac: boolean;
 }
