@@ -75,7 +75,8 @@ export function DeviceReservation({ d }: { d: { id: number; label: string; macs:
     setAsk(reserveConfirm(d.label, mac, ip.trim(), hostnameFor(name), mine && mine.ip !== ip.trim() ? mine.ip : null, async () => {
       const r = await api.adguardReserve(mac, ip.trim(), hostnameFor(name));
       setEdit(false);
-      setNote(r.reservation.changed_from ? `Changed from ${r.reservation.changed_from} to ${r.reservation.ip}. ${RENEW}` : `Reserved ${r.reservation.ip}.`);
+      const kept = r.reservation.hostname_dropped ? ' The name was left off because AdGuard Home already has another lease with it.' : '';
+      setNote((r.reservation.changed_from ? `Changed from ${r.reservation.changed_from} to ${r.reservation.ip}. ${RENEW}` : `Reserved ${r.reservation.ip}.`) + kept);
       await refresh();
     }));
   return (

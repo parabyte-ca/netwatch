@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.39.3] - 2026-12-20
+### Fixed
+- **Reserving an address failed with "hostname: duplicated value".** AdGuard Home keeps one lease
+  per name, so a name already held by another lease (often the same device's other adapter)
+  blocked the reservation. NetWatch now reserves the address without the name and says so.
+
 ## [0.39.2] - 2026-12-15
 ### Changed
 - **The phone menu slides in.** Tapping More now slides the menu down from the top and back up

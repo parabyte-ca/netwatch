@@ -317,8 +317,18 @@ class AdGuardActions:
                 raise ActionError(f"{mac} is already reserved at {ip}")
             if old:
                 await self._call(client.remove_static_lease(mac, old["ip"], old["hostname"] or ""))
+            dropped = False
             try:
-                await self._call(client.add_static_lease(mac, ip, name))
+                try:
+                    await self._call(client.add_static_lease(mac, ip, name))
+                except ActionError as e:
+                    # AdGuard Home keeps one lease per name. When another device (or the same
+                    # device's other adapter) already holds this name, reserve the address
+                    # without a name rather than fail: the name is only a label.
+                    if not name or "duplicated value" not in str(e):
+                        raise
+                    dropped = True
+                    await self._call(client.add_static_lease(mac, ip, ""))
             except ActionError:
                 if old:  # put the old reservation back, so a failed change loses nothing
                     with contextlib.suppress(ActionError):
@@ -332,7 +342,8 @@ class AdGuardActions:
             return {
                 "mac": mac,
                 "ip": ip,
-                "hostname": name or None,
+                "hostname": None if dropped else (name or None),
+                "hostname_dropped": dropped,
                 "changed_from": old["ip"] if old else None,
                 "private_mac": private_mac(mac),
                 "by": by,

@@ -63,6 +63,23 @@ describe('DHCP reservations', () => {
     expect(await within(card).findByText('Reserved 192.168.2.150.')).toBeInTheDocument();
   });
 
+  it('says when the name was left off because AdGuard Home already has it', async () => {
+    const orig = globalThis.fetch;
+    mock(dhcp());
+    const base = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === '/api/adguard/actions/dhcp/reservations' && init?.method === 'POST'
+        ? new Response(JSON.stringify({ reservation: { mac: '00:11:22:00:00:50', ip: '192.168.2.150', hostname: null, hostname_dropped: true, changed_from: null, private_mac: false } }))
+        : base(input, init)) as typeof fetch;
+    render(<MemoryRouter><DeviceReservation d={pixel} /></MemoryRouter>);
+    const card = await screen.findByRole('region', { name: 'DHCP reservation' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Reserve this address' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Reserve' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reserve' }));
+    expect(await within(card).findByText(/name was left off/)).toBeInTheDocument();
+    globalThis.fetch = orig;
+  });
+
   it('warns about private Wi-Fi addresses', async () => {
     mock(dhcp());
     render(<MemoryRouter><DeviceReservation d={{ ...pixel, mac: 'da:11:22:00:00:50', macs: ['da:11:22:00:00:50'] }} /></MemoryRouter>);
