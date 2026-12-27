@@ -1806,8 +1806,8 @@ async def test_exception_rules_validated(sprof):
     with pytest.raises(ActionError, match="AdGuard Home or the gateway"):
         await p.set_allow("device", tv, ["adguard.home.arpa"])
     p.actions.service.config = cfg
-    with pytest.raises(ActionError, match="at most 50"):
-        await p.set_allow("device", tv, [f"site{i}.ca" for i in range(51)])
+    with pytest.raises(ActionError, match="at most 200"):
+        await p.set_allow("device", tv, [f"site{i}.ca" for i in range(201)])
     with pytest.raises(ActionError, match="no such group"):
         await p.set_allow("group", 999, ["a.ca"])
 
@@ -2019,8 +2019,8 @@ async def test_copy_refuses_bad_requests_and_changes_nothing(sprof):
     ):
         with pytest.raises(ActionError):
             await p.copy_device(*args)
-    # More than 50 always-allowed domains in the merge: nothing is stored for any destination.
-    await p.set_allow("device", tab, [f"site{i}.ca" for i in range(49)])
+    # More than 200 always-allowed domains in the merge: nothing is stored for any destination.
+    await p.set_allow("device", tab, [f"site{i}.ca" for i in range(199)])
     with pytest.raises(ActionError):
         await p.copy_device(src, [tv, tab], ["allow"], "merge")
     assert f"device:{tv}" not in p.allow_lists()

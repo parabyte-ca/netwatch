@@ -40,7 +40,7 @@ SYNC_S = 15  # how soon a group change reaches AdGuard Home
 FULL_SYNC_S = 300  # also re-check everything this often (drift)
 SCHEDULE_RULES_KEY = "adguard_schedule_rules"  # NetWatch's own $client lines (internet off, allow)
 ALLOW_KEY = "adguard_allow"  # {"device:12" | "group:3": [domains always allowed]}
-MAX_ALLOW = 50  # domains per device or group
+MAX_ALLOW = 200  # domains per device or group
 # Domains NetWatch itself allows for a client whose YouTube setting is "allowed" (no Restricted
 # Mode): filter lists often block some of them and YouTube then half-loads. ``||domain^`` covers
 # subdomains such as www., so only the parents are listed. Kept apart from the owner's own
@@ -52,7 +52,7 @@ YOUTUBE_ALLOW_DOMAINS = (
     "youtubei.googleapis.com",
 )
 COPY_ITEMS = ("allow", "apps", "filtering", "schedules")  # what a device copy can carry
-MAX_ALLOW_LINES = 500
+MAX_ALLOW_LINES = 1000
 _ENGINES = ("bing", "duckduckgo", "ecosia", "google", "pixabay", "yandex", "youtube")
 
 
