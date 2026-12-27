@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.39.4] - 2026-12-27
+### Changed
+- **More always-allowed domains.** A device or group can now keep 200 always-allowed domains
+  (was 50), and 1,000 in total (was 500). Adding a 51st no longer fails with "List should have
+  at most 50 items".
+
 ## [0.39.3] - 2026-12-20
 ### Fixed
 - **Reserving an address failed with "hostname: duplicated value".** AdGuard Home keeps one lease

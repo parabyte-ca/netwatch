@@ -17,7 +17,7 @@ from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..services.adguard.actions import ActionError, ActionsDisabled
-from ..services.adguard.profiles import describe
+from ..services.adguard.profiles import MAX_ALLOW, describe
 from ..services.adguard.schedules import describe_effects
 from ..services.discovery.inventory import device_label
 from .auth import security_event
@@ -401,7 +401,7 @@ async def set_group_profile(group_id: int, body: SettingsIn, request: Request) -
 
 class AllowIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    domains: list[str] = Field(default_factory=list, max_length=50)
+    domains: list[str] = Field(default_factory=list, max_length=MAX_ALLOW)
 
 
 async def _set_allow(request: Request, kind: str, target_id: int, body: AllowIn) -> dict:

@@ -16,7 +16,7 @@ function mock(preview: object = { preview: true, destinations: [{ device_id: 1, 
     if (url.endsWith('/copy')) {
       const body = JSON.parse(String(init?.body));
       calls.push({ url, body });
-      if (fail) return json({ detail: 'at most 50 always-allowed domains each' }, 422);
+      if (fail) return json({ detail: 'at most 200 always-allowed domains each' }, 422);
       return json(body.preview ? preview : { preview: false, destinations: [] });
     }
     return json({});
@@ -78,7 +78,7 @@ describe('CopyDeviceSettings', () => {
     const dlg = await openIt();
     await waitFor(() => expect((within(dlg).getByLabelText('Copy from') as HTMLSelectElement).options.length).toBe(3));
     fireEvent.change(within(dlg).getByLabelText('Copy from'), { target: { value: '2' } });
-    expect(await within(dlg).findByRole('alert')).toHaveTextContent('at most 50 always-allowed domains each');
+    expect(await within(dlg).findByRole('alert')).toHaveTextContent('at most 200 always-allowed domains each');
     expect(within(dlg).getByRole('button', { name: 'Copy…' })).toBeDisabled();
   });
 });
